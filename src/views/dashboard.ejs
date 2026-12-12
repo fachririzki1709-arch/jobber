@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Jobber — Personal Edition v4.0</title>
+  <link rel="manifest" href="/public/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/public/favicon.svg" />
+  <meta name="theme-color" content="#4F46E5" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <link rel="stylesheet" href="/public/css/design-system.css" />
+  <link rel="stylesheet" href="/public/css/motion-effects.css" />
+</head>
+<body class="workspace-canvas pb-24 lg:pb-8">
+
+  <!-- ========================================================================
+       LAYAR 1 MOBILE APP: ONBOARDING / SPLASH SCREEN
+       ======================================================================== -->
+  <div id="mobileOnboardingSplash"
+       class="hidden lg:hidden fixed inset-0 z-50 flex flex-col items-center justify-between px-6 py-12 text-center"
+       style="background: linear-gradient(180deg, #DDE6FF 0%, #EEF2FF 55%, #C7D2FE 100%);">
+    <div class="w-full flex justify-between items-center text-xs font-bold text-indigo-900/70">
+      <span>Jobber Personal</span>
+      <span>Single-Tenant 🔒</span>
+    </div>
+
+    <div class="flex flex-col items-center my-auto">
+      <div class="jobber-robot-float w-[180px] h-[180px] mb-4">
+        <svg viewBox="0 0 140 140" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="splashBody" cx="35%" cy="28%" r="70%">
+              <stop offset="0%" stop-color="#FFFFFF"/>
+              <stop offset="65%" stop-color="#E8EEFF"/>
+              <stop offset="100%" stop-color="#C7D2FE"/>
+            </radialGradient>
+            <linearGradient id="splashAccent" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#818CF8"/>
+              <stop offset="100%" stop-color="#4F46E5"/>
+            </linearGradient>
+          </defs>
+          <line x1="70" y1="24" x2="70" y2="11" stroke="#6366F1" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="70" cy="8" r="6" fill="url(#splashAccent)"/>
+          <rect x="16" y="46" width="12" height="24" rx="6" fill="url(#splashAccent)"/>
+          <rect x="112" y="46" width="12" height="24" rx="6" fill="url(#splashAccent)"/>
+          <rect x="24" y="24" width="92" height="66" rx="32" fill="url(#splashBody)" stroke="#E0E7FF" stroke-width="2"/>
+          <rect x="34" y="36" width="72" height="42" rx="20" fill="#0F172A"/>
+          <circle cx="53" cy="56" r="6.5" fill="#38BDF8"/>
+          <circle cx="87" cy="56" r="6.5" fill="#38BDF8"/>
+          <path d="M63 65 Q70 71 77 65" stroke="#38BDF8" stroke-width="3" stroke-linecap="round" fill="none"/>
+          <rect x="44" y="93" width="52" height="32" rx="16" fill="url(#splashBody)"/>
+          <circle cx="70" cy="109" r="7" fill="url(#splashAccent)"/>
+          <ellipse cx="29" cy="106" rx="7" ry="11" transform="rotate(18 29 106)" fill="url(#splashBody)"/>
+          <ellipse cx="111" cy="106" rx="7" ry="11" transform="rotate(-18 111 106)" fill="url(#splashBody)"/>
+        </svg>
+      </div>
+      <div class="jobber-robot-shadow mb-6"></div>
+
+      <h1 class="text-[28px] font-extrabold text-indigo-950 tracking-tight">Jobber AI</h1>
+      <p class="text-sm font-medium text-slate-600 mt-1">Lamar Kerja Otomatis dengan AI</p>
+
+      <button type="button" onclick="dismissMobileSplash()"
+              class="mt-8 w-64 h-[52px] rounded-full btn-brand-gradient text-sm font-extrabold tracking-wide">
+        Mulai Sekarang
+      </button>
+    </div>
+
+    <p class="text-[11px] font-semibold text-indigo-900/60">Versi 4.0 • Personal Pro (Fachri Rizki)</p>
+  </div>
+
+  <div class="relative z-10 max-w-[1440px] mx-auto px-3 sm:px-6 pt-3 sm:pt-4">
+
+    <!-- ======================================================================
+         TOP NAVIGATION BAR (DESKTOP >= 1024px)
+         ====================================================================== -->
+    <header class="hidden lg:flex items-center justify-between h-[68px] px-5 mb-5 rounded-3xl bento-glass-panel">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl btn-brand-gradient flex items-center justify-center text-white font-extrabold text-lg shadow-md">
+          ⬡
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xl font-extrabold tracking-tight text-slate-900">Jobber</span>
+          <span class="text-[10px] font-extrabold tracking-wider uppercase px-2.5 py-0.5 rounded-full text-white btn-brand-gradient">
+            PERSONAL PRO
+          </span>
+        </div>
+      </div>
+
+      <div class="flex-1 max-w-[420px] mx-6">
+        <div class="relative">
+          <span class="absolute inset-y-0 left-4 flex items-center text-slate-400 text-sm">🔍</span>
+          <input type="text" id="desktopSearchInput" oninput="filterJobCards()"
+                 placeholder="Cari lowongan, perusahaan, atau daerah (Cianjur, Karawang...)..."
+                 class="w-full pl-10 pr-4 py-2.5 rounded-full bg-white border border-slate-200/90 text-xs font-medium text-slate-700 focus:outline-none focus:border-indigo-500 shadow-sm" />
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <button type="button" onclick="openOriginModal()"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold border border-indigo-200/70 transition">
+          <span>📍</span>
+          <span id="desktopOriginLabel" class="max-w-[140px] truncate"><%= profile?.activeOrigin?.label || 'Cipanas, Cianjur' %></span>
+        </button>
+
+        <button type="button" id="ecoModeToggleBtn" onclick="toggleEcoMode()"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition <%= profile?.isEcoMode ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-white text-slate-600 border-slate-200' %>">
+          <span>⚡</span>
+          <span>Mode Hemat: <strong id="ecoModeStatusText"><%= profile?.isEcoMode ? 'ON' : 'OFF' %></strong></span>
+        </button>
+
+        <div id="syncBadgePill" title="Real-Time Sync & Offline Cache"
+             class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">
+          <span id="syncDotIndicator" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span id="syncStatusLabel">Sync</span>
+        </div>
+
+        <div class="flex items-center gap-2 pl-2 border-l border-slate-200">
+          <div class="w-9 h-9 rounded-full btn-brand-gradient flex items-center justify-center text-white font-bold text-sm">
+            F
+          </div>
+          <div class="leading-tight">
+            <p class="text-xs font-bold text-slate-900">Fachri Rizki</p>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="logoutOwner()" class="text-[10.5px] text-slate-400 hover:text-red-600 font-medium">Keluar</button>
+              <span class="text-slate-300">•</span>
+              <button type="button" onclick="logoutAllDevices()" class="text-[10.5px] text-slate-400 hover:text-red-600 font-medium" title="Cabut semua sesi Web & Mobile (FR-24)">Logout Semua</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ======================================================================
+         MOBILE HEADER, NOTIFIKASI BANNER & SEGMENTED TABS (< 1024px)
+         ====================================================================== -->
+    <header class="lg:hidden mb-4">
+      <div class="flex items-center justify-between py-2">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-2xl btn-brand-gradient flex items-center justify-center text-white text-lg shadow">
+            🤖
+          </div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <h1 class="text-lg font-extrabold text-slate-900 leading-none">Jobber</h1>
+              <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-600 text-white">AI</span>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-0.5">Halo, Fachri! Siap melamar kerja hari ini?</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="openOriginModal()"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/90 border border-indigo-100 text-[11px] font-semibold text-indigo-700 shadow-sm hover:bg-indigo-50 transition">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10Z"/>
+              <circle cx="12" cy="11" r="2.2"/>
+            </svg>
+            <span>Lokasi</span>
+          </button>
+          <button type="button" onclick="openQuickCaptureModal()"
+                  class="px-3 py-1.5 rounded-full btn-brand-gradient text-[11px] font-bold">
+            + Poster
+          </button>
+        </div>
+      </div>
+
+      <!-- Kolom Pencarian Monoline -->
+      <div class="mt-2 relative">
+        <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="7"/>
+            <line x1="20" y1="20" x2="16.35" y2="16.35"/>
+          </svg>
+        </span>
+        <input type="text" id="mobileSearchInput" oninput="filterJobCards(this.value)"
+               placeholder="Cari pekerjaan, perusahaan, daerah..."
+               class="w-full pl-10 pr-4 py-2.5 rounded-full bg-white/95 border border-indigo-100 text-xs text-slate-700 shadow-sm focus:outline-none focus:border-indigo-400" />
+      </div>
+
+      <!-- Banner Notifikasi Monoline -->
+      <div class="mt-3 p-3 rounded-2xl text-white flex items-center gap-3 shadow-md" style="background: var(--bg-banner-gradient);">
+        <div class="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+          <svg class="w-[18px] h-[18px] text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <p class="text-[10.5px] font-bold text-indigo-100">Notifikasi • Baru saja</p>
+          <p class="text-xs font-semibold truncate">Lamaranmu diproses AI untuk posisi Staff Gudang & Logistik</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-1.5 mt-3 p-1 rounded-2xl bg-white/75 backdrop-blur border border-white">
+        <button type="button" onclick="switchMobileSegment('untukmu', this)"
+                class="mobile-seg-btn py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white shadow-sm">
+          Untukmu
+        </button>
+        <button type="button" onclick="switchMobileSegment('tersimpan', this)"
+                class="mobile-seg-btn py-2 rounded-xl text-xs font-semibold text-slate-600">
+          Tersimpan
+        </button>
+        <button type="button" onclick="switchMobileSegment('dilamar', this)"
+                class="mobile-seg-btn py-2 rounded-xl text-xs font-semibold text-slate-600">
+          Dilamar
+        </button>
+      </div>
+    </header>
+
+
+    <!-- ======================================================================
+         STRUKTUR 3 KOLOM ASIMETRIS BENTO GRID
+         ====================================================================== -->
+    <div class="flex flex-col lg:flex-row gap-5 items-start">
+
+      <!-- KOLOM KIRI: FLOATING GLASS SIDEBAR (DESKTOP >= 1024px) -->
+           <!-- KOLOM KIRI: FLOATING GLASS SIDEBAR (DESKTOP >= 1024px) -->
+      <aside class="hidden lg:flex flex-col justify-between w-[240px] shrink-0 rounded-3xl bento-glass-panel p-4 sticky top-4 min-h-[calc(100vh-108px)]">
+        <div>
+          <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Menu Utama</p>
+          <nav class="space-y-1.5">
+            <!-- Dashboard (Ikon Home Monoline seperti Referensi) -->
+            <button type="button" data-section-target="section-dashboard"
+                    onclick="switchWorkspaceSection('section-dashboard', this)"
+                    class="nav-side-btn group w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-bold btn-brand-gradient">
+              <span class="flex items-center gap-3">
+                <svg class="w-[18px] h-[18px] shrink-0 transition-transform duration-200 group-hover:scale-110" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 10.25L12 3l9 7.25V19.5A1.5 1.5 0 0 1 19.5 21h-4.75v-5.5a1.75 1.75 0 0 0-1.75-1.75h-2a1.75 1.75 0 0 0-1.75 1.75V21H4.5A1.5 1.5 0 0 1 3 19.5v-9.25Z"/>
+                </svg>
+                <span>Dashboard</span>
+              </span>
+            </button>
+
+            <!-- Quick Capture Poster (Ikon Scan Viewfinder Monoline) -->
+            <button type="button" onclick="openQuickCaptureModal()"
+                    class="nav-side-btn group w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-slate-600 hover:bg-indigo-50/80 hover:text-indigo-700 transition">
+              <span class="flex items-center gap-3">
+                <svg class="w-[18px] h-[18px] shrink-0 text-slate-400 group-hover:text-indigo-600 transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 8V6a2 2 0 0 1 2-2h2"/>
+                  <path d="M16 4h2a2 2 0 0 1 2 2v2"/>
+                  <path d="M20 16v2a2 2 0 0 1-2 2h-2"/>
+                  <path d="M8 20H6a2 2 0 0 1-2-2v-2"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <span>Quick Capture Poster</span>
+              </span>
+            </button>
+
+            <!-- Lamaran Saya (Ikon Dokumen Tugas Monoline) -->
+            <button type="button" data-section-target="section-dashboard"
+                    onclick="switchWorkspaceSection('section-dashboard', this)"
+                    class="nav-side-btn group w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-slate-600 hover:bg-indigo-50/80 hover:text-indigo-700 transition">
+              <span class="flex items-center gap-3">
+                <svg class="w-[18px] h-[18px] shrink-0 opacity-80 group-hover:opacity-100 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14.5 2H6.5A1.5 1.5 0 0 0 5 3.5v17A1.5 1.5 0 0 0 6.5 22h11a1.5 1.5 0 0 0 1.5-1.5V6.5L14.5 2Z"/>
+                  <polyline points="14 2 14 7 19 7"/>
+                  <line x1="8.5" y1="12.5" x2="15.5" y2="12.5"/>
+                  <line x1="8.5" y1="16.5" x2="13" y2="16.5"/>
+                </svg>
+                <span>Lamaran Saya</span>
+              </span>
+              <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-bold tabular-nums">
+                <%= drafts.length %>
+              </span>
+            </button>
+
+            <!-- Dokumen & Preset (Ikon Folder Monoline) -->
+            <button type="button" data-section-target="section-documents"
+                    onclick="switchWorkspaceSection('section-documents', this)"
+                    class="nav-side-btn group w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-slate-600 hover:bg-indigo-50/80 hover:text-indigo-700 transition">
+              <span class="flex items-center gap-3">
+                <svg class="w-[18px] h-[18px] shrink-0 opacity-80 group-hover:opacity-100 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.38a1.5 1.5 0 0 1 1.15.54l1.19 1.42a1.5 1.5 0 0 0 1.15.54h7.13A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-12Z"/>
+                </svg>
+                <span>Dokumen & Preset</span>
+              </span>
+            </button>
+
+            <!-- Simulasi Interview (Ikon Mikrofon Monoline) -->
+            <button type="button" data-section-target="section-interview"
+                    onclick="switchWorkspaceSection('section-interview', this)"
+                    class="nav-side-btn group w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-slate-600 hover:bg-indigo-50/80 hover:text-indigo-700 transition">
+              <span class="flex items-center gap-3">
+                <svg class="w-[18px] h-[18px] shrink-0 opacity-80 group-hover:opacity-100 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="2.5" width="6" height="10.5" rx="3"/>
+                  <path d="M5.5 10.5a6.5 6.5 0 0 0 13 0"/>
+                  <line x1="12" y1="17" x2="12" y2="21"/>
+                  <line x1="8.5" y1="21" x2="15.5" y2="21"/>
+                </svg>
+                <span>Simulasi Interview</span>
+              </span>
+            </button>
+
+            <!-- Riwayat & Evaluasi (Ikon Grafik Analitik Monoline) -->
+            <button type="button" data-section-target="section-history"
+                    onclick="switchWorkspaceSection('section-history', this)"
+                    class="nav-side-btn group w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-slate-600 hover:bg-indigo-50/80 hover:text-indigo-700 transition">
+              <span class="flex items-center gap-3">
+                <svg class="w-[18px] h-[18px] shrink-0 opacity-80 group-hover:opacity-100 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3.5" y="3.5" width="17" height="17" rx="3"/>
+                  <line x1="8.5" y1="16" x2="8.5" y2="11.5"/>
+                  <line x1="12" y1="16" x2="12" y2="8"/>
+                  <line x1="15.5" y1="16" x2="15.5" y2="13"/>
+                </svg>
+                <span>Riwayat & Evaluasi</span>
+              </span>
+            </button>
+
+            <!-- Portal Dinamis (Ikon Globe Monoline) -->
+            <button type="button" data-section-target="section-portals"
+                    onclick="switchWorkspaceSection('section-portals', this)"
+                    class="nav-side-btn group w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-slate-600 hover:bg-indigo-50/80 hover:text-indigo-700 transition">
+              <span class="flex items-center gap-3">
+                <svg class="w-[18px] h-[18px] shrink-0 opacity-80 group-hover:opacity-100 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9"/>
+                  <path d="M3.6 9h16.8"/>
+                  <path d="M3.6 15h16.8"/>
+                  <path d="M12 3a13.5 13.5 0 0 1 0 18"/>
+                  <path d="M12 3a13.5 13.5 0 0 0 0 18"/>
+                </svg>
+                <span>Portal Dinamis</span>
+              </span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="mt-6 rounded-2xl p-4 text-white relative overflow-hidden" style="background: var(--bg-banner-gradient);">
+          <div class="flex items-center gap-2.5 mb-2">
+            <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-lg">🤖</div>
+            <div>
+              <p class="text-xs font-bold">Gmail Guard Aktif</p>
+              <p class="text-[11px] text-indigo-100 tabular-nums"><%= quota.remaining %>/<%= quota.max %> Email Tersisa</p>
+            </div>
+          </div>
+          <p class="text-[11px] text-indigo-100/90 leading-relaxed mb-3">
+            Jeda acak 2–5 menit otomatis menjaga reputasi akun Gmail kamu.
+          </p>
+          <button type="button" onclick="openQuickCaptureModal()"
+                  class="w-full py-2 rounded-xl bg-white text-indigo-700 font-bold text-xs shadow hover:bg-indigo-50 transition">
+            + Scan Poster Loker
+          </button>
+        </div>
+      </aside>
+
+
+      <!-- ====================================================================
+           KOLOM TENGAH: MAIN WORKSPACE & BENTO GRID (FLEX-1)
+           ==================================================================== -->
+      <main class="flex-1 w-full min-w-0">
+
+        <!-- SECTION 1: DASHBOARD & PIPELINE LAMARAN -->
+        <section id="section-dashboard" class="workspace-section space-y-4">
+          <div class="hidden lg:flex items-center justify-between">
+            <div>
+              <h1 class="text-[22px] font-extrabold text-slate-900 tracking-tight">
+                Halo, Fachri — Siap menemukan pekerjaan yang cocok hari ini
+              </h1>
+              <p class="text-xs text-slate-500 mt-0.5">
+                AI telah menyaring lowongan Staff Gudang, Logistik & Admin dengan ambang kelayakan skor &gt; 75% (Ctrl+V untuk tempel poster)
+              </p>
+            </div>
+            <button type="button" onclick="copySmartBookmarklet()"
+                    class="px-3.5 py-2 rounded-xl bg-white border border-indigo-200 text-indigo-700 text-xs font-bold shadow-sm hover:bg-indigo-50 transition">
+              ⚡ Salin Smart Web Autofill (FR-22)
+            </button>
+          </div>
+
+          <!-- Bilah Filter Daerah Interaktif (FR-06) -->
+          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+            <% const regions = ['Semua', 'Cianjur', 'Karawang', 'Cikarang', 'Cikampek', 'Sukabumi', 'Parung Kuda', 'Lainnya']; %>
+            <% regions.forEach((reg, i) => { %>
+              <button type="button" onclick="selectRegionFilter('<%= reg %>', this)"
+                      class="region-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition <%= i === 0 ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white/90 text-slate-600 border border-slate-200/80 hover:border-indigo-300' %>">
+                <%= reg === 'Semua' ? 'Semua Daerah' : reg %>
+              </button>
+            <% }) %>
+          </div>
+
+          <!-- 4 Kartu Statistik Utama Bento Metrics -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-3.5">
+            <div class="bento-solid-card bento-stat-hover bento-animate-in rounded-2xl p-4 relative">
+              <span class="absolute top-3.5 right-3.5 text-slate-400 text-xs font-bold">↗</span>
+              <div class="w-9 h-9 mb-2 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-base">📄</div>
+              <p class="text-[11px] font-semibold text-slate-500">Total Lamaran</p>
+              <p class="text-2xl font-extrabold text-slate-900 tabular-nums mt-0.5"><%= metrics.totalApplications %></p>
+              <p class="text-[10.5px] font-semibold text-emerald-600 mt-1">+4 minggu ini ↑</p>
+            </div>
+
+            <div class="bento-solid-card bento-stat-hover bento-animate-in rounded-2xl p-4 relative" style="animation-delay: 0.06s;">
+              <span class="absolute top-3.5 right-3.5 text-slate-400 text-xs font-bold">↗</span>
+              <div class="w-9 h-9 mb-2 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-base">✓</div>
+              <p class="text-[11px] font-semibold text-slate-500">Lolos Screening</p>
+              <p class="text-2xl font-extrabold text-slate-900 tabular-nums mt-0.5"><%= metrics.screeningPassed %></p>
+              <p class="text-[10.5px] font-semibold text-emerald-600 mt-1">+2 minggu ini ↑</p>
+            </div>
+
+            <div class="bento-solid-card bento-stat-hover bento-animate-in rounded-2xl p-4 relative" style="animation-delay: 0.12s;">
+              <span class="absolute top-3.5 right-3.5 text-slate-400 text-xs font-bold">↗</span>
+              <div class="w-9 h-9 mb-2 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center text-base">📅</div>
+              <p class="text-[11px] font-semibold text-slate-500">Wawancara / H+7</p>
+              <p class="text-2xl font-extrabold text-slate-900 tabular-nums mt-0.5"><%= metrics.interviewOrFollowUpCount %></p>
+              <p class="text-[10.5px] font-semibold text-indigo-600 mt-1">Pantau jadwal aktif</p>
+            </div>
+
+            <div class="bento-solid-card bento-stat-hover bento-animate-in rounded-2xl p-4 relative" style="animation-delay: 0.18s;">
+              <span class="absolute top-3.5 right-3.5 text-slate-400 text-xs font-bold">↗</span>
+              <div class="w-9 h-9 mb-2 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-base">🎯</div>
+              <p class="text-[11px] font-semibold text-slate-500">Tingkat Kecocokan</p>
+              <p class="text-2xl font-extrabold text-slate-900 tabular-nums mt-0.5"><%= metrics.avgMatchRate %>%</p>
+              <p class="text-[10.5px] font-semibold text-emerald-600 mt-1">+5% bulan ini ↑</p>
+            </div>
+          </div>
+
+          <!-- Header Daftar Rekomendasi -->
+          <div class="flex items-center justify-between pt-1">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Rekomendasi Terbaik untuk Kamu</h2>
+              <p class="text-[11px] text-slate-500">Berdasarkan Profil, CV & Lokasi Asal (<%= profile?.activeOrigin?.label || 'Cipanas' %>)</p>
+            </div>
+          </div>
+
+          <% const expenseMap = new Map(expenses.map(e => [String(e.draftId), e])); %>
+          <% const learningMap = new Map(learnings.map(l => [String(l.draftId), l])); %>
+
+          <% if (drafts.length === 0) { %>
+            <div class="bento-solid-card rounded-2xl p-5 border-2 border-indigo-200/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div>
+                <span class="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 mb-1.5">
+                  📍 Cikarang / Karawang
+                </span>
+                <h3 class="text-base font-extrabold text-slate-900">Staff Gudang PT Otsuka</h3>
+                <p class="text-xs text-slate-500 mt-0.5">PT Amerta Indah Otsuka • Fulltime • Rp 4,5–5,5 juta/bulan</p>
+                <div class="flex flex-wrap gap-1.5 my-3">
+                  <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-semibold">Manajemen Inventori</span>
+                  <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-semibold">FEFO</span>
+                  <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-semibold">SAP & Data Entry</span>
+                </div>
+                <button type="button" onclick="openQuickCaptureModal()" class="w-full sm:w-auto px-5 py-2.5 rounded-full btn-brand-gradient text-xs font-bold">
+                  + Mulai Scan Poster / Loker Pertama
+                </button>
+              </div>
+
+              <div class="shrink-0 flex flex-col items-center">
+                <div class="relative w-20 h-20">
+                  <svg class="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
+                    <circle cx="40" cy="40" r="32" stroke="#E0E7FF" stroke-width="8" fill="none"/>
+                    <circle cx="40" cy="40" r="32" stroke="#4F46E5" stroke-width="8" stroke-linecap="round"
+                            stroke-dasharray="201" stroke-dashoffset="10" fill="none"/>
+                  </svg>
+                  <span class="absolute inset-0 flex items-center justify-center text-sm font-extrabold text-indigo-700 tabular-nums">95%</span>
+                </div>
+                <span class="text-[10.5px] font-bold text-indigo-600 mt-1">AI Match ✨</span>
+              </div>
+            </div>
+          <% } %>
+
+          <!-- Daftar Kartu Lowongan & Draf Aktif -->
+          <div id="jobCardsContainer" class="space-y-3.5">
+            <% drafts.forEach((draft, idx) => {
+                 const job = draft.jobId;
+                 if (!job) return;
+                 const exp = expenseMap.get(String(draft._id));
+                 const learn = learningMap.get(String(draft._id));
+                 const isFeatured = idx === 0 && !job.isScamBlocked;
+                 const dashOffset = Math.round(201 - (201 * (job.matchScore || 0)) / 100);
+                 const safeSearch = `${job.companyName} ${job.jobTitle} ${job.region} ${(job.matchedSkills || []).join(' ')}`.toLowerCase().replace(/"/g, '&quot;');
+                 const safePayload = JSON.stringify({ draft, job, learn, exp }).replace(/'/g, '&#39;');
+            %>
+              <article class="job-card-item bento-solid-card bento-animate-in rounded-2xl p-4 sm:p-5 <%= isFeatured ? 'border-2 border-indigo-300/80' : '' %> <%= job.isScamBlocked ? 'border-2 border-red-400 bg-red-50/40' : '' %>"
+                       data-draft-id="<%= draft._id %>"
+                       data-draft-payload='<%- safePayload %>'
+                       data-region="<%= job.region %>"
+                       data-status="<%= draft.status %>"
+                       data-search="<%= safeSearch %>">
+
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
+                      <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700">
+                        📍 <%= job.region %>
+                      </span>
+                      <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">
+                        <%= draft.status %>
+                      </span>
+                      <% if (draft.isFollowUpReminded) { %>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
+                          ⏰ Perlu Follow-Up H+7
+                        </span>
+                      <% } %>
+                      <% if (exp && exp.isOver70KmWarning) { %>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
+                          ⚠️ Jarak <%= exp.distanceKm %> km (&gt; 70 km)
+                        </span>
+                      <% } %>
+                    </div>
+
+                    <h3 class="text-base font-extrabold text-slate-900"><%= job.jobTitle %> — <%= job.companyName %></h3>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                      <%= job.rawLocation || job.region %> • <%= job.employmentType %> • 💰 <%= job.salaryRange %>
+                      <% if (exp) { %>
+                        • 🛵 <%= exp.distanceKm %> km (~<%= exp.estimatedMinutes %> mnt, Rp <%= exp.estimatedFuelCostIdr.toLocaleString('id-ID') %> PP)
+                      <% } %>
+                    </p>
+                  </div>
+
+                  <% if (job.isScamBlocked) { %>
+                    <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-red-600 text-white shrink-0">
+                      🚫 SCAM DIBLOKIR
+                    </span>
+                  <% } else if (isFeatured) { %>
+                    <div class="shrink-0 flex flex-col items-center">
+                      <div class="relative w-16 h-16">
+                        <svg class="w-16 h-16 -rotate-90" viewBox="0 0 80 80">
+                          <circle cx="40" cy="40" r="32" stroke="#E0E7FF" stroke-width="8" fill="none"/>
+                          <circle cx="40" cy="40" r="32" stroke="#4F46E5" stroke-width="8" stroke-linecap="round"
+                                  stroke-dasharray="201" stroke-dashoffset="<%= dashOffset %>" fill="none"/>
+                        </svg>
+                        <span class="absolute inset-0 flex items-center justify-center text-xs font-extrabold text-indigo-700 tabular-nums"><%= job.matchScore %>%</span>
+                      </div>
+                    </div>
+                  <% } else { %>
+                    <span class="px-3 py-1 rounded-full text-xs font-extrabold tabular-nums shrink-0 <%= job.matchScore > 75 ? 'text-white btn-brand-gradient' : 'bg-slate-200 text-slate-700' %>">
+                      <%= job.matchScore %>% COCOK ✨
+                    </span>
+                  <% } %>
+                </div>
+
+                <!-- Skill Pills -->
+                <div class="flex flex-wrap gap-1.5 my-3">
+                  <% (job.matchedSkills || []).forEach(skill => { %>
+                    <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-semibold">
+                      <%= skill %>
+                    </span>
+                  <% }) %>
+                  <span class="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 text-[11px] font-semibold">
+                    Jalur: <%= job.applicationType %>
+                  </span>
+                </div>
+
+                <% if (job.isScamBlocked) { %>
+                  <div class="p-3 rounded-xl bg-red-100/80 border border-red-300 text-red-800 text-xs font-semibold">
+                    ⚠️ Anti-Scam Guard: <%= (job.scamFlags || []).join(', ') || 'Indikasi penipuan rekrutmen.' %>
+                  </div>
+                <% } else if (job.matchScore <= 75) { %>
+                  <div class="p-3 rounded-xl bg-slate-100 text-slate-600 text-xs">
+                    Skor kecocokan <%= job.matchScore %>% (&le; 75%). Diarsipkan otomatis sesuai aturan seleksi ketat FR-07.
+                  </div>
+                <% } else { %>
+                  <div class="flex flex-wrap items-center gap-2.5 pt-1">
+                    <button type="button"
+                            onclick='openExecutionModal(<%- safePayload %>)'
+                            class="flex-1 sm:flex-none px-5 py-2.5 rounded-full btn-brand-gradient text-xs font-bold">
+                      🚀 <%= job.applicationType === 'EMAIL' ? 'Lamar Sekali Klik / Email' : job.applicationType === 'EXTERNAL_FORM' ? 'Buka Form Reader' : 'Smart Web Autofill' %>
+                    </button>
+
+                    <button type="button"
+                            onclick='openExecutionModal(<%- safePayload %>)'
+                            class="px-4 py-2.5 rounded-full bg-white border border-slate-200 hover:border-indigo-300 text-slate-700 text-xs font-bold">
+                      📘 Detail & Learning <%= learn?.isUnderstood ? '✅' : '🔒' %>
+                    </button>
+                  </div>
+                <% } %>
+              </article>
+            <% }) %>
+          </div>
+
+          <!-- Horizontal Quick Chips "Lamar Cepat Lainnya" Mobile -->
+          <% if (drafts.length > 1) { %>
+            <div class="lg:hidden pt-1">
+              <p class="text-xs font-extrabold text-slate-800 mb-2">Lamar Cepat Lainnya</p>
+              <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                <% drafts.slice(1, 6).forEach(d => { if (!d.jobId || d.jobId.isScamBlocked) return; %>
+                  <span class="shrink-0 px-3 py-1.5 rounded-full bg-white border border-indigo-100 text-[11px] font-bold text-slate-700 shadow-sm">
+                    <%= d.jobId.jobTitle %> • <span class="text-indigo-600"><%= d.jobId.matchScore %>% Match</span>
+                  </span>
+                <% }) %>
+              </div>
+            </div>
+          <% } %>
+
+          <!-- Kartu Inline AI Asisten Mobile -->
+          <div class="lg:hidden rounded-3xl p-4 border border-indigo-200/80 shadow-md"
+               style="background: linear-gradient(135deg, #DBEAFE 0%, #E0E7FF 55%, #EDE9FE 100%);">
+            <div class="flex items-center gap-3">
+              <div class="w-14 h-14 rounded-2xl bg-white/80 flex items-center justify-center text-3xl shrink-0 shadow-sm jobber-robot-float">
+                🤖
+              </div>
+              <div>
+                <h3 class="text-sm font-extrabold text-slate-900">AI Asisten</h3>
+                <p id="mobileInlineRobotMsg" class="text-xs text-slate-700 leading-snug mt-0.5">
+                  <%= (robotSuggestions && robotSuggestions[0]) ? robotSuggestions[0].text : 'Halo Fachri! Aku siap bantu lamarkan kamu ke PT Otsuka. Mau cek Learning Gate sekarang?' %>
+                </p>
+              </div>
+            </div>
+            <div class="mt-3 flex items-center gap-2">
+              <button type="button" onclick="openQuickCaptureModal()" title="Input Suara / Poster"
+                      class="w-9 h-9 rounded-full bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow">
+                🎙️
+              </button>
+              <input type="text" id="mobileInlineChatInput" placeholder="Ketik pesan atau instruksi ke AI..."
+                     class="flex-1 px-3.5 py-2 rounded-full bg-white/95 text-xs text-slate-700 border border-indigo-100 focus:outline-none" />
+              <button type="button" onclick="handleInlineAiAsk()"
+                      class="w-9 h-9 rounded-full btn-brand-gradient flex items-center justify-center shrink-0 text-xs font-bold">
+                ➤
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION 2: DOKUMEN TERPUSAT & PRESET PERUSAHAAN (FR-02 & FR-03) -->
+        <section id="section-documents" class="workspace-section hidden space-y-4">
+          <div class="bento-solid-card rounded-2xl p-5">
+            <h2 class="text-base font-extrabold text-slate-900">Dokumen Terpusat & Kompresi PDF (&le; 2 MB)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Unggah CV, KTP, Ijazah, Transkrip, Sertifikat & Paklaring ke MongoDB GridFS.</p>
+
+            <form id="uploadDocForm" class="grid grid-cols-1 sm:grid-cols-4 gap-3 mt-4">
+              <select name="docType" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white">
+                <option value="CV">CV (Resume Utama)</option>
+                <option value="KTP">KTP</option>
+                <option value="IJAZAH">Ijazah Terakhir</option>
+                <option value="TRANSKRIP">Transkrip Nilai</option>
+                <option value="SERTIFIKAT">Sertifikat (BNSP / K3 / CPOB)</option>
+                <option value="PAKLARING">Paklaring Pengalaman</option>
+              </select>
+              <input type="text" name="title" placeholder="Judul berkas (misal: CV Logistik 2026)" required
+                     class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" />
+              <input type="file" name="pdfFile" accept="application/pdf" required
+                     class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50" />
+              <button type="submit" class="px-4 py-2.5 rounded-xl btn-brand-gradient text-xs font-bold">
+                ⬆️ Unggah & Ekstrak
+              </button>
+            </form>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
+              <% documents.forEach(doc => { %>
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-indigo-100 text-indigo-700"><%= doc.docType %></span>
+                  <p class="text-xs font-bold text-slate-900 mt-1.5 truncate"><%= doc.title %></p>
+                  <p class="text-[11px] text-slate-500 tabular-nums"><%= (doc.sizeBytes / 1024).toFixed(1) %> KB • Teks CV: <%= doc.extractedText ? 'Terekstrak ✓' : 'Scan' %></p>
+                </div>
+              <% }) %>
+            </div>
+          </div>
+
+          <div class="bento-solid-card rounded-2xl p-5">
+            <h3 class="text-base font-extrabold text-slate-900 mb-3">Preset Bundel Perusahaan (Siap Unduh Web & HP)</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <% presets.forEach(preset => { %>
+                <div class="p-4 rounded-2xl border border-indigo-100 bg-indigo-50/40 flex flex-col justify-between">
+                  <div>
+                    <h4 class="text-sm font-extrabold text-indigo-900">Preset "<%= preset.presetName %>"</h4>
+                    <p class="text-[11px] text-slate-600 mt-1"><%= preset.description %></p>
+                    <p class="text-[11px] font-semibold text-emerald-700 mt-2 tabular-nums">
+                      Ukuran Gabungan: <%= preset.mergedSizeBytes ? (preset.mergedSizeBytes / 1024 / 1024).toFixed(2) + ' MB (<= 2MB)' : 'Belum dikompilasi' %>
+                    </p>
+                  </div>
+                  <div class="flex items-center gap-2 mt-3">
+                    <button type="button" onclick="compilePreset('<%= preset._id %>')"
+                            class="flex-1 py-2 rounded-xl bg-white border border-indigo-200 text-indigo-700 text-xs font-bold">
+                      ⚙️ Gabungkan
+                    </button>
+                    <a href="/api/v1/presets/<%= preset._id %>/download"
+                       class="flex-1 py-2 rounded-xl btn-brand-gradient text-center text-xs font-bold">
+                      ⬇️ Unduh PDF
+                    </a>
+                  </div>
+                </div>
+              <% }) %>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION 3: SIMULASI INTERVIEW HRD AI (FR-18) -->
+        <section id="section-interview" class="workspace-section hidden space-y-4">
+          <div class="bento-solid-card rounded-2xl p-5">
+            <h2 class="text-base font-extrabold text-slate-900">Simulasi Latihan Interview HRD AI (FR-18)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Latihan menjawab 5 pertanyaan HRD spesifik Gudang/Logistik/Admin dengan skor otomatis 0–100.</p>
+
+            <div class="flex flex-col sm:flex-row gap-2.5 mt-4">
+              <input type="text" id="interviewCompanyInput" value="PT Amerta Indah Otsuka" placeholder="Nama Perusahaan"
+                     class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" />
+              <input type="text" id="interviewRoleInput" value="Staff Gudang" placeholder="Posisi"
+                     class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" />
+              <button type="button" onclick="startInterviewSimulation()"
+                      class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl btn-brand-gradient text-xs font-bold">
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="2.5" width="6" height="10.5" rx="3"/>
+                  <path d="M5.5 10.5a6.5 6.5 0 0 0 13 0"/>
+                  <line x1="12" y1="17" x2="12" y2="21"/>
+                  <line x1="8.5" y1="21" x2="15.5" y2="21"/>
+                </svg>
+                <span>Mulai 5 Pertanyaan</span>
+              </button>
+
+            <div id="interviewQuestionsArea" class="mt-5 space-y-4"></div>
+          </div>
+        </section>
+
+        <!-- SECTION 4: RIWAYAT & EVALUASI PENOLAKAN (FR-20) -->
+        <section id="section-history" class="workspace-section hidden space-y-4">
+          <div class="bento-solid-card rounded-2xl p-5">
+            <h2 class="text-base font-extrabold text-slate-900">Riwayat Lamaran & Evaluasi Penolakan (FR-20)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Catat alasan penolakan atau hasil seleksi agar AI meningkatkan akurasi evaluasi berikutnya.</p>
+            <div class="space-y-3 mt-4">
+              <% drafts.forEach(d => { if (!d.jobId) return; const exp = expenseMap.get(String(d._id)); %>
+                <div class="p-3.5 rounded-xl border border-slate-200 space-y-2">
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <p class="text-xs font-bold text-slate-900"><%= d.jobId.jobTitle %> — <%= d.jobId.companyName %> (<%= d.jobId.region %>)</p>
+                      <p class="text-[11px] text-slate-500">Status: <strong><%= d.status %></strong></p>
+                    </div>
+                    <select onchange="updateDraftStatus('<%= d._id %>', this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white">
+                      <% ['Draf','Terkirim','Applied via Form','Applied via Company Web','Interview','Diterima','Ditolak','Ghosted'].forEach(st => { %>
+                        <option value="<%= st %>" <%= d.status === st ? 'selected' : '' %>><%= st %></option>
+                      <% }) %>
+                    </select>
+                  </div>
+                  <div class="flex flex-col sm:flex-row gap-2">
+                    <input type="text" id="rejReason-<%= d._id %>" value="<%= exp?.rejectionReason || '' %>"
+                           placeholder="Catatan hasil seleksi / alasan penolakan (FR-20)..."
+                           class="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs" />
+                    <button type="button" onclick="saveRejectionEvaluation('<%= d._id %>')"
+                            class="px-3.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 font-bold text-xs border border-indigo-200">
+                      💾 Simpan Evaluasi
+                    </button>
+                  </div>
+                </div>
+              <% }) %>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION 5: PORTAL LOKER DINAMIS (FR-14) -->
+        <section id="section-portals" class="workspace-section hidden space-y-4">
+          <div class="bento-solid-card rounded-2xl p-5">
+            <h2 class="text-base font-extrabold text-slate-900">Portal Loker Agregator & Portal Dinamis (FR-14)</h2>
+            <form id="addPortalForm" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 mt-4">
+              <input type="text" name="name" placeholder="Nama Portal (misal: Loker Cianjur)" required class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" />
+              <input type="url" name="url" placeholder="https://..." required class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" />
+              <select name="regionTag" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs bg-white">
+                <option value="Semua">Semua Daerah</option>
+                <option value="Cianjur">Cianjur</option>
+                <option value="Karawang">Karawang</option>
+                <option value="Cikarang">Cikarang</option>
+                <option value="Cikampek">Cikampek</option>
+                <option value="Sukabumi">Sukabumi</option>
+                <option value="Parung Kuda">Parung Kuda</option>
+              </select>
+              <button type="submit" class="px-4 py-2.5 rounded-xl btn-brand-gradient text-xs font-bold">+ Tambah Portal</button>
+            </form>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+              <% portals.forEach(p => { %>
+                <a href="<%= p.url %>" target="_blank" rel="noopener"
+                   class="p-3.5 rounded-xl border border-slate-200 hover:border-indigo-300 bg-white transition block">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-slate-900"><%= p.name %></span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700"><%= p.regionTag %></span>
+                  </div>
+                  <p class="text-[11px] text-indigo-600 truncate mt-1"><%= p.url %></p>
+                </a>
+              <% }) %>
+            </div>
+          </div>
+        </section>
+
+      </main>
+
+      <!-- ====================================================================
+           KOLOM KANAN: PANEL AI ASISTEN, AGENDA & TIPS HARI INI
+           ==================================================================== -->
+      <aside class="hidden lg:block w-[320px] shrink-0 space-y-4 sticky top-4">
+        <div class="bento-solid-card rounded-3xl p-5">
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-full btn-brand-gradient flex items-center justify-center text-white text-base">🤖</div>
+              <div>
+                <h2 class="text-sm font-extrabold text-slate-900">AI Asisten Jobber</h2>
+                <p class="text-[11px] font-semibold text-emerald-600">• Online & Synced</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl p-3.5 text-xs text-slate-800 leading-relaxed mb-3.5" style="background: var(--bg-ai-bubble);">
+            <%= (robotSuggestions && robotSuggestions[0]) ? robotSuggestions[0].text : 'Hai Fachri! Saya siap bantu cek kecocokan CV, 5 jobdesk FEFO/SAP, dan autofill lamaranmu.' %>
+          </div>
+
+          <div class="space-y-2 mb-4">
+            <button type="button" onclick="openQuickCaptureModal()"
+                    class="w-full text-left px-3.5 py-2.5 rounded-xl border border-slate-200 hover:border-indigo-300 text-xs font-semibold text-slate-700 flex items-center gap-2 transition">
+              <span>✨</span> Scan Poster / Teks Loker
+            </button>
+            <button type="button" onclick="switchWorkspaceSection('section-interview')"
+                    class="w-full text-left px-3.5 py-2.5 rounded-xl border border-slate-200 hover:border-indigo-300 text-xs font-semibold text-slate-700 flex items-center gap-2 transition">
+              <span>🎙️</span> Latihan Wawancara HRD
+            </button>
+            <button type="button" onclick="switchWorkspaceSection('section-documents')"
+                    class="w-full text-left px-3.5 py-2.5 rounded-xl border border-slate-200 hover:border-indigo-300 text-xs font-semibold text-slate-700 flex items-center gap-2 transition">
+              <span>🗂️</span> Kelola Preset PDF (&le; 2MB)
+            </button>
+          </div>
+
+          <div class="rounded-2xl p-3.5 bg-slate-50 border border-slate-200/80 mb-3.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <p class="text-xs font-extrabold text-slate-800">📅 Agenda & Follow-Up</p>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">H+7 Guard</span>
+            </div>
+            <p class="text-[11px] text-slate-600">
+              Antrean pengiriman email berjalan otomatis setiap 2–5 menit dengan batas aman 20 email/hari.
+            </p>
+          </div>
+
+          <div class="rounded-2xl p-3.5 bg-indigo-50/70 border border-indigo-100">
+            <p class="text-xs font-extrabold text-indigo-900 mb-1">💡 Tips Hari Ini</p>
+            <p class="text-[11.5px] text-slate-600 leading-relaxed">
+              Pastikan istilah <strong>FEFO</strong>, <strong>SAP/TMS</strong>, dan <strong>Stock Opname</strong> tercantum di bundel PDF untuk meningkatkan skor kecocokan posisi Gudang & Logistik.
+            </p>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+    <!-- FIXED BOTTOM NAVIGATION BAR MOBILE (< 1024px) -->
+  <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-indigo-100 px-2 py-2 grid grid-cols-4 text-center">
+    <button type="button" data-section-target="section-dashboard"
+            onclick="switchWorkspaceSection('section-dashboard', this)"
+            class="mobile-nav-btn flex flex-col items-center gap-1 text-indigo-600 font-bold text-[11px] transition-colors">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 10.25L12 3l9 7.25V19.5A1.5 1.5 0 0 1 19.5 21h-4.75v-5.5a1.75 1.75 0 0 0-1.75-1.75h-2a1.75 1.75 0 0 0-1.75 1.75V21H4.5A1.5 1.5 0 0 1 3 19.5v-9.25Z"/>
+      </svg>
+      <span>Beranda</span>
+    </button>
+
+    <button type="button" onclick="openQuickCaptureModal()"
+            class="mobile-nav-btn flex flex-col items-center gap-1 text-slate-500 font-semibold text-[11px] hover:text-indigo-600 transition-colors">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 8V6a2 2 0 0 1 2-2h2"/>
+        <path d="M16 4h2a2 2 0 0 1 2 2v2"/>
+        <path d="M20 16v2a2 2 0 0 1-2 2h-2"/>
+        <path d="M8 20H6a2 2 0 0 1-2-2v-2"/>
+        <circle cx="12" cy="12" r="3"/>
+      </svg>
+      <span>Scan</span>
+    </button>
+
+    <button type="button" data-section-target="section-documents"
+            onclick="switchWorkspaceSection('section-documents', this)"
+            class="mobile-nav-btn flex flex-col items-center gap-1 text-slate-500 font-semibold text-[11px] hover:text-indigo-600 transition-colors">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.38a1.5 1.5 0 0 1 1.15.54l1.19 1.42a1.5 1.5 0 0 0 1.15.54h7.13A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-12Z"/>
+      </svg>
+      <span>Dokumen</span>
+    </button>
+
+    <button type="button" data-section-target="section-interview"
+            onclick="switchWorkspaceSection('section-interview', this)"
+            class="mobile-nav-btn flex flex-col items-center gap-1 text-slate-500 font-semibold text-[11px] hover:text-indigo-600 transition-colors">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="2.5" width="6" height="10.5" rx="3"/>
+        <path d="M5.5 10.5a6.5 6.5 0 0 0 13 0"/>
+        <line x1="12" y1="17" x2="12" y2="21"/>
+        <line x1="8.5" y1="21" x2="15.5" y2="21"/>
+      </svg>
+      <span>Interview</span>
+    </button>
+  </nav>
+
+
+  <!-- MODAL 1: QUICK CAPTURE POSTER / TEKS / URL (FR-01) -->
+  <div id="quickCaptureModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-extrabold text-slate-900">📸 Quick Capture Poster / Loker AI (FR-01)</h3>
+        <button type="button" onclick="closeModal('quickCaptureModal')" class="text-slate-400 hover:text-slate-700 text-lg">✕</button>
+      </div>
+
+      <form id="quickCaptureForm" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Foto Poster Loker (Kamera / Galeri / Ctrl+V)</label>
+          <input type="file" id="posterImageInput" name="posterImage" accept="image/*"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Tautan Loker (Email / Google Form / Website Perusahaan)</label>
+          <input type="url" name="sourceUrl" placeholder="https://forms.gle/... atau https://karir.perusahaan.co.id"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Teks / Caption Lowongan (Opsional)</label>
+          <textarea name="rawText" rows="4" placeholder="Tempel teks broadcast WhatsApp / Instagram loker di sini..."
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs"></textarea>
+        </div>
+
+        <button type="submit" id="quickCaptureSubmitBtn" class="w-full py-3 rounded-full btn-brand-gradient text-xs font-bold">
+          ✨ Ekstrak OCR, Cek Anti-Scam & Hitung Kecocokan
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: DETAIL PEKERJAAN, LEARNING GATE, INTERVIEW & AUTOFILL -->
+  <div id="executionModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div id="executionModalBody" class="bg-white rounded-3xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl my-auto max-h-[90vh] overflow-y-auto"></div>
+  </div>
+
+  <!-- MODAL 3: PENGATURAN TITIK LOKASI ASAL DINAMIS 3 MODE (FR-19) -->
+  <div id="originModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-3.5">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-slate-900">📍 Titik Asal Perjalanan (FR-19)</h3>
+        <button type="button" onclick="closeModal('originModal')" class="text-slate-400 text-lg">✕</button>
+      </div>
+      <p class="text-xs text-slate-500">Jarak (KM) & ongkos bensin seluruh lowongan dihitung otomatis dari lokasi aktifmu.</p>
+
+      <button type="button" onclick="useLiveGpsOrigin()" class="w-full py-2.5 rounded-xl btn-brand-gradient text-xs font-bold">
+        🛰️ Mode 1: Gunakan GPS Real-Time Saat Ini
+      </button>
+
+      <button type="button" onclick="setCustomOrigin(-6.7335, 107.0414, 'Cipanas, Cianjur (Domisili)', 'saved_home')"
+              class="w-full py-2.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold">
+        🏠 Mode 2: Reset ke Domisili Cipanas, Cianjur
+      </button>
+
+      <div class="pt-2 border-t border-slate-100 space-y-2">
+        <p class="text-xs font-bold text-slate-700">📌 Mode 3: Pin Lokasi Kustom (Simulasi Rute)</p>
+        <input type="text" id="customPinLabel" placeholder="Nama titik (misal: Terminal Cianjur / Kos Karawang)"
+               class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+        <div class="grid grid-cols-2 gap-2">
+          <input type="number" step="any" id="customPinLat" placeholder="Latitude (misal: -6.8168)"
+                 class="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+          <input type="number" step="any" id="customPinLng" placeholder="Longitude (misal: 107.1425)"
+                 class="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+        </div>
+        <button type="button" onclick="submitCustomPinOrigin()"
+                class="w-full py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">
+          Terapkan Pin Lokasi Kustom
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.__ROBOT_SUGGESTIONS__ = <%- JSON.stringify(robotSuggestions || []) %>;
+    window.__INITIAL_ACTIVE_TAB__ = <%- JSON.stringify(typeof activeTab !== 'undefined' ? activeTab : 'dashboard') %>;
+  </script>
+  <%- include('partials/robot-assistant') %>
+  <script src="/public/js/app.js"></script>
+  <script src="/public/js/motion-engine.js"></script>
+</body>
+</html>

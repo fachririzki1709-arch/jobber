@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Masuk — Jobber AI Workspace</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --brand-indigo: #4F46E5;
+      --brand-violet: #7C3AED;
+      --brand-cyan: #38BDF8;
+      --surface-tint: #EEF2FF;
+    }
+
+    * {
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      background: linear-gradient(135deg, #E8ECFF 0%, #EEF2FF 48%, #E4E9FF 100%);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Animated Circuit Grid Pattern */
+    .circuit-bg {
+      background-image:
+        radial-gradient(circle at 1px 1px, rgba(99, 102, 241, 0.14) 1px, transparent 0),
+        linear-gradient(to right, rgba(99, 102, 241, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(99, 102, 241, 0.045) 1px, transparent 1px);
+      background-size: 32px 32px, 64px 64px, 64px 64px;
+    }
+
+    /* Ambient Floating Aurora Orbs */
+    @keyframes orbFloatA {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(28px, -22px) scale(1.06); }
+    }
+    @keyframes orbFloatB {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(-24px, 26px) scale(1.08); }
+    }
+    .aurora-orb-1 { animation: orbFloatA 12s ease-in-out infinite; }
+    .aurora-orb-2 { animation: orbFloatB 15s ease-in-out infinite; }
+
+    /* Card Entrance Animation */
+    @keyframes cardReveal {
+      from { opacity: 0; transform: translateY(18px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .login-card-enter {
+      animation: cardReveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Brand Gradient & Button Shimmer */
+    .btn-jobber-gradient {
+      background: linear-gradient(135deg, #4F46E5 0%, #6366F1 52%, #7C3AED 100%);
+      box-shadow: 0 12px 26px -6px rgba(79, 70, 229, 0.45);
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+    }
+    .btn-jobber-gradient::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -120%;
+      width: 65%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+      transform: skewX(-22deg);
+      transition: left 0.65s ease;
+    }
+    .btn-jobber-gradient:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 32px -6px rgba(79, 70, 229, 0.55);
+    }
+    .btn-jobber-gradient:hover::after {
+      left: 145%;
+    }
+    .btn-jobber-gradient:active {
+      transform: translateY(0);
+    }
+
+    /* ==================== ROBOT ANIMATIONS ==================== */
+    @keyframes robotHover {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      35% { transform: translateY(-8px) rotate(-1.4deg); }
+      70% { transform: translateY(-4px) rotate(1.4deg); }
+    }
+    @keyframes shadowPulse {
+      0%, 100% { transform: scaleX(1); opacity: 0.26; }
+      35% { transform: scaleX(0.84); opacity: 0.15; }
+      70% { transform: scaleX(0.92); opacity: 0.2; }
+    }
+    @keyframes handLeftFloat {
+      0%, 100% { transform: translate(0, 0); }
+      50% { transform: translate(-2px, -5px); }
+    }
+    @keyframes handRightFloat {
+      0%, 100% { transform: translate(0, 0); }
+      50% { transform: translate(2px, -5px); }
+    }
+    @keyframes antennaBeacon {
+      0% { r: 5.5; opacity: 0.75; }
+      100% { r: 15; opacity: 0; }
+    }
+    @keyframes eyeBlink {
+      0%, 46%, 50%, 94%, 98%, 100% { transform: scaleY(1); }
+      48%, 96% { transform: scaleY(0.08); }
+    }
+    @keyframes coreBreath {
+      0%, 100% { opacity: 0.85; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.16); }
+    }
+    @keyframes handWave {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      25% { transform: translate(6px, -24px) rotate(-18deg); }
+      50% { transform: translate(2px, -20px) rotate(12deg); }
+      75% { transform: translate(6px, -24px) rotate(-14deg); }
+    }
+
+    .robot-body-float {
+      animation: robotHover 4.4s ease-in-out infinite;
+      transform-origin: 110px 105px;
+    }
+    .robot-ground-shadow {
+      animation: shadowPulse 4.4s ease-in-out infinite;
+      transform-origin: 110px 184px;
+    }
+    .robot-antenna-wave {
+      animation: antennaBeacon 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    }
+    .robot-eyes-blink {
+      animation: eyeBlink 5.2s infinite;
+      transform-origin: 110px 92px;
+    }
+    .robot-core-glow {
+      animation: coreBreath 2.6s ease-in-out infinite;
+      transform-origin: 110px 151px;
+    }
+
+    /* Hand Default Floating */
+    .robot-hand-left {
+      animation: handLeftFloat 3.6s ease-in-out infinite;
+      transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .robot-hand-right {
+      animation: handRightFloat 3.6s ease-in-out 0.4s infinite;
+      transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    /* State 1: Covering Eyes when typing Password */
+    .robot-stage.is-hiding-eyes .robot-hand-left {
+      animation: none;
+      transform: translate(31px, -43px) rotate(-14deg);
+    }
+    .robot-stage.is-hiding-eyes .robot-hand-right {
+      animation: none;
+      transform: translate(-31px, -43px) rotate(14deg);
+    }
+
+    /* State 2: Peeking with one eye when user clicks "Lihat" password */
+    .robot-stage.is-peeking .robot-hand-left {
+      animation: none;
+      transform: translate(31px, -43px) rotate(-14deg);
+    }
+    .robot-stage.is-peeking .robot-hand-right {
+      animation: none;
+      transform: translate(-16px, -22px) rotate(8deg);
+    }
+
+    /* State 3: Greeting Wave on Click */
+    .robot-stage.is-waving .robot-hand-right {
+      animation: handWave 0.95s ease-in-out;
+    }
+
+    /* Smooth Speech Bubble Transition */
+    .speech-text-transition {
+      transition: opacity 0.32s ease, transform 0.32s ease;
+    }
+    .speech-text-hidden {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+
+    /* Input Focus Ring */
+    .jobber-input {
+      transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+    }
+    .jobber-input:focus {
+      border-color: #6366F1;
+      box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.12);
+      background-color: #FFFFFF;
+    }
+  </style>
+</head>
+<body class="circuit-bg flex items-center justify-center p-4 sm:p-6 md:p-8 relative">
+
+  <!-- Soft Ambient Orbs -->
+  <div class="pointer-events-none fixed inset-0 overflow-hidden -z-10">
+    <div class="aurora-orb-1 absolute -top-24 -left-24 w-96 h-96 rounded-full bg-indigo-400/20 blur-3xl"></div>
+    <div class="aurora-orb-2 absolute -bottom-28 -right-20 w-[28rem] h-[28rem] rounded-full bg-violet-400/20 blur-3xl"></div>
+    <div class="absolute top-1/3 left-1/2 -translate-x-1/2 w-72 h-72 rounded-full bg-sky-300/15 blur-3xl"></div>
+  </div>
+
+  <!-- Main Workspace Login Shell -->
+  <main class="login-card-enter w-full max-w-[1000px] bg-white/95 backdrop-blur-xl rounded-[32px] p-3 sm:p-4 shadow-[0_24px_65px_-15px_rgba(79,70,229,0.18)] border border-white">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+
+      <!-- ==================== LEFT PANEL: BRAND & INTERACTIVE AI ROBOT ==================== -->
+      <section class="lg:col-span-6 rounded-[24px] p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden border border-indigo-100/80"
+               style="background: linear-gradient(155deg, #EEF2FF 0%, #E6EAFF 52%, #EAE6FF 100%);">
+
+        <!-- Subtle Decorative Corner Glow -->
+        <div class="pointer-events-none absolute -right-14 -top-14 w-48 h-48 rounded-full bg-indigo-300/25 blur-2xl"></div>
+        <div class="pointer-events-none absolute -left-12 bottom-6 w-40 h-40 rounded-full bg-sky-300/20 blur-2xl"></div>
+
+        <!-- Top Brand Header -->
+        <div class="relative z-10">
+          <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-full flex items-center justify-center text-white shadow-md shadow-indigo-500/30"
+                 style="background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%);">
+              <!-- Monoline Hexagon / Core Ring Icon -->
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="12 3 19.5 7.5 19.5 16.5 12 21 4.5 16.5 4.5 7.5 12 3"/>
+                <circle cx="12" cy="12" r="2.2"/>
+              </svg>
+            </div>
+            <span class="text-xl font-extrabold tracking-tight text-slate-900">Jobber</span>
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider uppercase text-white shadow-sm"
+                  style="background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%);">
+              Personal Pro
+            </span>
+          </div>
+
+          <h1 class="mt-6 text-[24px] sm:text-[27px] font-extrabold text-slate-900 leading-[1.22] tracking-tight">
+            Asisten Karier &amp; Otomasi Lamaran Kerja AI
+          </h1>
+          <p class="mt-3 text-[13px] sm:text-[13.5px] text-slate-600 leading-relaxed">
+            Satu ruang kerja terpadu untuk ekstraksi poster loker, pencocokan skor CV &gt; 75%, bundel PDF &le; 2 MB, dan pengiriman lamaran terproteksi.
+          </p>
+        </div>
+
+        <!-- Center Interactive 3D-Shaded Robot Mascot -->
+        <div class="my-5 flex flex-col items-center relative z-10">
+          <div id="robotStage"
+               title="Klik untuk menyapa Jobber AI"
+               class="robot-stage cursor-pointer select-none group relative flex flex-col items-center">
+
+            <!-- Mood Tag Pill (Appears on interaction) -->
+            <div id="robotMoodBadge"
+                 class="mb-1 px-2.5 py-0.5 rounded-full bg-white/85 backdrop-blur border border-indigo-100 text-[10.5px] font-semibold text-indigo-700 shadow-sm flex items-center gap-1.5 transition-all duration-300">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span id="robotMoodText">AI Co-Pilot Siaga</span>
+            </div>
+
+            <!-- Custom 3D-Styled Vector SVG Robot -->
+            <svg id="jobberRobotSvg" class="w-44 h-44 sm:w-48 sm:h-48 overflow-visible drop-shadow-[0_14px_22px_rgba(79,70,229,0.18)]"
+                 viewBox="0 0 220 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <!-- 3D Ceramic White Body Gradient -->
+                <radialGradient id="robotShellGrad" cx="38%" cy="28%" r="70%">
+                  <stop offset="0%" stop-color="#FFFFFF"/>
+                  <stop offset="68%" stop-color="#F1F5FF"/>
+                  <stop offset="100%" stop-color="#CBD5F5"/>
+                </radialGradient>
+
+                <!-- Visor Glass Gradient -->
+                <linearGradient id="visorGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#0F172A"/>
+                  <stop offset="55%" stop-color="#1E293B"/>
+                  <stop offset="100%" stop-color="#0B1120"/>
+                </linearGradient>
+
+                <!-- Indigo/Violet Accent Gradient -->
+                <linearGradient id="indigoAccentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#6366F1"/>
+                  <stop offset="100%" stop-color="#7C3AED"/>
+                </linearGradient>
+
+                <!-- Cyan Eye Glow -->
+                <filter id="cyanEyeGlow" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="2.5" result="blur"/>
+                  <feMerge>
+                    <feMergeNode in="blur"/>
+                    <feMergeNode in="SourceGraphic"/>
+                  </feMerge>
+                </filter>
+              </defs>
+
+              <!-- Dynamic Ground Shadow -->
+              <ellipse class="robot-ground-shadow" cx="110" cy="186" rx="44" ry="8" fill="#4F46E5"/>
+
+              <!-- Floating Robot Assembly -->
+              <g class="robot-body-float">
+
+                <!-- Antenna Signal Ripple -->
+                <circle class="robot-antenna-wave" cx="110" cy="24" r="5.5" stroke="#6366F1" stroke-width="1.6" fill="none"/>
+                <!-- Antenna Stem & Orb -->
+                <rect x="108" y="29" width="4" height="19" rx="2" fill="#818CF8"/>
+                <circle cx="110" cy="24" r="6" fill="url(#indigoAccentGrad)"/>
+                <circle cx="108" cy="22" r="1.8" fill="#E0E7FF"/>
+
+                <!-- Left & Right Ear Pods -->
+                <rect x="44" y="75" width="12" height="32" rx="6" fill="url(#indigoAccentGrad)"/>
+                <rect x="164" y="75" width="12" height="32" rx="6" fill="url(#indigoAccentGrad)"/>
+
+                <!-- Torso / Lower Body Capsule -->
+                <path d="M77 132C77 123 86 118 110 118C134 118 143 123 143 132L139 156C137 167 126 173 110 173C94 173 83 167 81 156L77 132Z"
+                      fill="url(#robotShellGrad)" stroke="#E2E8F0" stroke-width="1.2"/>
+                <!-- Chest Core Badge -->
+                <circle cx="110" cy="151" r="11" fill="#E0E7FF"/>
+                <circle class="robot-core-glow" cx="110" cy="151" r="6" fill="url(#indigoAccentGrad)"/>
+                <circle cx="108.2" cy="149.2" r="1.6" fill="#FFFFFF"/>
+
+                <!-- Main Rounded Head -->
+                <rect x="53" y="47" width="114" height="82" rx="41" fill="url(#robotShellGrad)" stroke="#FFFFFF" stroke-width="2"/>
+                <!-- Subtle Top Rim Highlight -->
+                <path d="M76 53C92 48 128 48 144 53" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" opacity="0.9"/>
+
+                <!-- Dark OLED Visor Screen -->
+                <rect x="66" y="62" width="88" height="54" rx="27" fill="url(#visorGrad)" stroke="#334155" stroke-width="1.5"/>
+                <!-- Visor Specular Reflection -->
+                <path d="M80 69C96 65 122 65 136 69" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" opacity="0.28"/>
+
+                <!-- Interactive Cursor-Tracking Face Group -->
+                <g id="robotFaceGroup" style="transition: transform 0.14s ease-out;">
+                  <!-- Blinking Eyes Group -->
+                  <g class="robot-eyes-blink" filter="url(#cyanEyeGlow)">
+                    <!-- Left Eye -->
+                    <circle cx="91" cy="87" r="7.5" fill="#38BDF8"/>
+                    <circle cx="88.8" cy="84.5" r="2.3" fill="#E0F2FE"/>
+
+                    <!-- Right Eye -->
+                    <circle cx="129" cy="87" r="7.5" fill="#38BDF8"/>
+                    <circle cx="126.8" cy="84.5" r="2.3" fill="#E0F2FE"/>
+                  </g>
+
+                  <!-- Friendly Smile Curve -->
+                  <path d="M102 99C105.5 103.2 114.5 103.2 118 99"
+                        stroke="#38BDF8" stroke-width="3" stroke-linecap="round" filter="url(#cyanEyeGlow)"/>
+                </g>
+
+                <!-- Floating Left Hand -->
+                <g class="robot-hand-left">
+                  <ellipse cx="62" cy="144" rx="11" ry="14" transform="rotate(14 62 144)"
+                           fill="url(#robotShellGrad)" stroke="#CBD5E1" stroke-width="1.2"/>
+                  <circle cx="59" cy="140" r="2.5" fill="#FFFFFF"/>
+                </g>
+
+                <!-- Floating Right Hand -->
+                <g class="robot-hand-right">
+                  <ellipse cx="158" cy="144" rx="11" ry="14" transform="rotate(-14 158 144)"
+                           fill="url(#robotShellGrad)" stroke="#CBD5E1" stroke-width="1.2"/>
+                  <circle cx="155" cy="140" r="2.5" fill="#FFFFFF"/>
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Dynamic Speech Bubble -->
+          <div id="speechBubbleBox"
+               class="mt-1 w-full max-w-[380px] rounded-2xl bg-white/85 backdrop-blur-md px-4 py-3 border border-white shadow-[0_8px_24px_-6px_rgba(79,70,229,0.12)] text-center relative">
+            <p id="robotSpeechText" class="speech-text-transition text-[12px] sm:text-[12.5px] text-slate-700 leading-relaxed">
+              &ldquo;Halo <strong class="font-bold text-slate-900">Fachri!</strong> Draf lamaran Otsuka (95% Match) &amp; jadwal follow-up H+7 sudah siap di Dashboard.&rdquo;
+            </p>
+            <!-- Subtle Bubble Progress Dots -->
+            <div class="mt-2 flex items-center justify-center gap-1.5" id="bubbleDots">
+              <span class="w-4 h-1 rounded-full bg-indigo-600 transition-all duration-300"></span>
+              <span class="w-1.5 h-1 rounded-full bg-indigo-200 transition-all duration-300"></span>
+              <span class="w-1.5 h-1 rounded-full bg-indigo-200 transition-all duration-300"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Feature Pills (Monoline SVG Icons) -->
+        <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 relative z-10">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/90 border border-indigo-100/80 text-[11px] font-semibold text-slate-700 shadow-sm">
+            <svg class="w-3.5 h-3.5 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="5" y="11" width="14" height="10" rx="2"/>
+              <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+            </svg>
+            <span>Single-Tenant Vault</span>
+          </div>
+
+          <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/90 border border-emerald-100 text-[11px] font-semibold text-emerald-700 shadow-sm">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+            <span>Real-Time Sync</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== RIGHT PANEL: WORKSPACE OWNER LOGIN FORM ==================== -->
+      <section class="lg:col-span-6 p-6 sm:p-9 lg:p-10 flex flex-col justify-between bg-white rounded-[24px]">
+        <div>
+          <!-- Workspace Access Pill -->
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 text-[11px] font-bold">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l7 3v5c0 4.8-3 8.9-7 10-4-1.1-7-5.2-7-10V6l7-3Z"/>
+              <path d="M9.5 12.2l1.8 1.8 3.5-3.6"/>
+            </svg>
+            <span>Akses Pemilik Workspace</span>
+          </div>
+
+          <h2 class="mt-4 text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight">
+            Masuk ke Jobber
+          </h2>
+          <p class="mt-1.5 text-[13px] text-slate-500 leading-relaxed">
+            Gunakan kredensial pemilik untuk menyinkronkan sesi Web Desktop &amp; Mobile App.
+          </p>
+
+          <!-- Optional Server Error Banner -->
+          <% if (typeof error !== 'undefined' && error) { %>
+            <div class="mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
+              <svg class="w-4 h-4 shrink-0 text-rose-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="9"/>
+                <line x1="12" y1="8" x2="12" y2="12"/>
+                <line x1="12" y1="16" x2="12.01" y2="16"/>
+              </svg>
+              <span><%= error %></span>
+            </div>
+          <% } %>
+
+          <!-- Login Form -->
+          <form id="jobberLoginForm" action="/login" method="POST" class="mt-6 space-y-5">
+            <!-- Field 1: Email / Username -->
+            <div>
+              <label for="emailInput" class="block text-xs font-bold text-slate-700 mb-2">
+                Email atau Username Owner
+              </label>
+              <div class="relative">
+                <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400">
+                  <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="5" width="18" height="14" rx="2.5"/>
+                    <path d="M3.5 7l8.5 6 8.5-6"/>
+                  </svg>
+                </span>
+                <input
+                  id="emailInput"
+                  name="email"
+                  type="text"
+                  required
+                  autocomplete="username"
+                  value="<%= typeof email !== 'undefined' && email ? email : 'fachririzki1709@gmail.com' %>"
+                  placeholder="nama@email.com"
+                  class="jobber-input w-full pl-11 pr-4 py-3 rounded-2xl bg-slate-50/70 border border-slate-200 text-[13.5px] font-medium text-slate-800 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <!-- Field 2: Master Password -->
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <label for="passwordInput" class="text-xs font-bold text-slate-700">
+                  Master Password
+                </label>
+                <span class="text-[11px] font-bold text-indigo-600">
+                  Enkripsi Sesi JWT + Cookie
+                </span>
+              </div>
+
+              <div class="relative">
+                <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400">
+                  <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="8" cy="15" r="4"/>
+                    <path d="M11 12l8.5-8.5"/>
+                    <path d="M16 7l2.5 2.5"/>
+                    <path d="M18.5 4.5l2 2"/>
+                  </svg>
+                </span>
+                <input
+                  id="passwordInput"
+                  name="password"
+                  type="password"
+                  required
+                  autocomplete="current-password"
+                  placeholder="••••••••••••"
+                  class="jobber-input w-full pl-11 pr-20 py-3 rounded-2xl bg-slate-50/70 border border-slate-200 text-[13.5px] font-medium text-slate-800 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  id="togglePasswordBtn"
+                  class="absolute inset-y-0 right-3 inline-flex items-center gap-1 px-2 text-xs font-semibold text-slate-500 hover:text-indigo-600 transition-colors">
+                  <svg id="eyeIconOpen" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                  <svg id="eyeIconClosed" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 3l18 18"/>
+                    <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/>
+                    <path d="M9.4 5.2A10.7 10.7 0 0 1 12 5c6.2 0 10 7 10 7a17.5 17.5 0 0 1-4 4.8"/>
+                    <path d="M6.6 6.6A17.3 17.3 0 0 0 2 12s3.8 7 10 7c1.6 0 3.1-.4 4.4-1"/>
+                  </svg>
+                  <span id="togglePasswordLabel">Lihat</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Remember Device & Version -->
+            <div class="flex items-center justify-between pt-0.5">
+              <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <input type="checkbox" name="remember" checked
+                       class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 accent-indigo-600" />
+                <span class="text-xs font-medium text-slate-600">Ingat perangkat ini (30 hari)</span>
+              </label>
+              <span class="text-[11px] font-semibold text-slate-400">v4.0</span>
+            </div>
+
+            <!-- Primary Submit CTA -->
+            <button
+              type="submit"
+              id="loginSubmitBtn"
+              class="btn-jobber-gradient w-full py-3.5 px-6 rounded-full text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer">
+              <span id="submitBtnText">Masuk ke Dashboard</span>
+              <svg id="submitBtnIcon" class="w-4 h-4 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="5" y1="12" x2="19" y2="12"/>
+                <polyline points="13 6 19 12 13 18"/>
+              </svg>
+              <svg id="submitBtnSpinner" class="w-4 h-4 animate-spin hidden" viewBox="0 0 24 24" fill="none">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+              </svg>
+            </button>
+          </form>
+        </div>
+
+        <!-- Bottom Workspace Telemetry Footer -->
+        <div class="mt-8 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+          <div class="inline-flex items-center gap-1.5 text-slate-500">
+            <svg class="w-3.5 h-3.5 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10Z"/>
+              <circle cx="12" cy="11" r="2"/>
+            </svg>
+            <span>Domisili Aktif: <strong class="font-bold text-slate-700">Cipanas, Cianjur</strong></span>
+          </div>
+
+          <div class="inline-flex items-center gap-1.5 text-indigo-600 font-bold">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
+            </svg>
+            <span>Gmail Guard: 20/hari</span>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const robotStage = document.getElementById('robotStage');
+      const robotSvg = document.getElementById('jobberRobotSvg');
+      const robotFaceGroup = document.getElementById('robotFaceGroup');
+      const robotMoodText = document.getElementById('robotMoodText');
+      const emailInput = document.getElementById('emailInput');
+      const passwordInput = document.getElementById('passwordInput');
+      const togglePasswordBtn = document.getElementById('togglePasswordBtn');
+      const togglePasswordLabel = document.getElementById('togglePasswordLabel');
+      const eyeIconOpen = document.getElementById('eyeIconOpen');
+      const eyeIconClosed = document.getElementById('eyeIconClosed');
+      const loginForm = document.getElementById('jobberLoginForm');
+      const loginSubmitBtn = document.getElementById('loginSubmitBtn');
+      const submitBtnText = document.getElementById('submitBtnText');
+      const submitBtnIcon = document.getElementById('submitBtnIcon');
+      const submitBtnSpinner = document.getElementById('submitBtnSpinner');
+
+      // 1. Cursor-Tracking Robot Eyes & Face
+      document.addEventListener('mousemove', (e) => {
+        if (!robotSvg || !robotFaceGroup) return;
+        const rect = robotSvg.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height * 0.44;
+        const deltaX = Math.max(-5.5, Math.min(5.5, (e.clientX - centerX) / 48));
+        const deltaY = Math.max(-3.5, Math.min(3.5, (e.clientY - centerY) / 55));
+        robotFaceGroup.style.transform = `translate(${deltaX.toFixed(2)}px, ${deltaY.toFixed(2)}px)`;
+      });
+
+      // 2. Password Privacy Mode (Robot covers eyes when typing password)
+      function syncRobotPrivacyState() {
+        const isPasswordFocused = document.activeElement === passwordInput;
+        const isPasswordVisible = passwordInput.type === 'text';
+
+        robotStage.classList.remove('is-hiding-eyes', 'is-peeking');
+
+        if (isPasswordFocused && !isPasswordVisible) {
+          robotStage.classList.add('is-hiding-eyes');
+          robotMoodText.textContent = 'Mode Privasi Aktif';
+        } else if (isPasswordFocused && isPasswordVisible) {
+          robotStage.classList.add('is-peeking');
+          robotMoodText.textContent = 'Mengintip Sandi...';
+        } else {
+          robotMoodText.textContent = 'AI Co-Pilot Siaga';
+        }
+      }
+
+      emailInput.addEventListener('focus', () => {
+        robotStage.classList.remove('is-hiding-eyes', 'is-peeking');
+        robotMoodText.textContent = 'Memverifikasi Owner...';
+        robotFaceGroup.style.transform = 'translate(4.5px, 0px)';
+      });
+      emailInput.addEventListener('blur', () => {
+        robotMoodText.textContent = 'AI Co-Pilot Siaga';
+      });
+
+      passwordInput.addEventListener('focus', syncRobotPrivacyState);
+      passwordInput.addEventListener('blur', () => {
+        setTimeout(syncRobotPrivacyState, 120);
+      });
+
+      // 3. Toggle Password Visibility
+      togglePasswordBtn.addEventListener('click', () => {
+        const willShow = passwordInput.type === 'password';
+        passwordInput.type = willShow ? 'text' : 'password';
+        togglePasswordLabel.textContent = willShow ? 'Sembunyi' : 'Lihat';
+        eyeIconOpen.classList.toggle('hidden', willShow);
+        eyeIconClosed.classList.toggle('hidden', !willShow);
+        passwordInput.focus();
+        syncRobotPrivacyState();
+      });
+
+      // 4. Rotating Live AI Speech Bubble Messages
+      const messages = [
+        '&ldquo;Halo <strong class="font-bold text-slate-900">Fachri!</strong> Draf lamaran Otsuka (95% Match) &amp; jadwal follow-up H+7 sudah siap di Dashboard.&rdquo;',
+        '&ldquo;Siap mengekstrak poster loker baru &amp; menghitung estimasi ongkos commute dari <strong class="font-bold text-slate-900">Cipanas</strong>.&rdquo;',
+        '&ldquo;<strong class="font-bold text-slate-900">Gmail Guard</strong> aktif (20/hari) dengan bundel PDF otomatis terkompresi &le; 2 MB.&rdquo;'
+      ];
+      let msgIndex = 0;
+      const speechEl = document.getElementById('robotSpeechText');
+      const dots = document.querySelectorAll('#bubbleDots span');
+      const bubbleBox = document.getElementById('speechBubbleBox');
+      let bubblePaused = false;
+
+      function cycleSpeechBubble() {
+        speechEl.classList.add('speech-text-hidden');
+        setTimeout(() => {
+          msgIndex = (msgIndex + 1) % messages.length;
+          speechEl.innerHTML = messages[msgIndex];
+          dots.forEach((dot, idx) => {
+            if (idx === msgIndex) {
+              dot.classList.remove('w-1.5', 'bg-indigo-200');
+              dot.classList.add('w-4', 'bg-indigo-600');
+            } else {
+              dot.classList.remove('w-4', 'bg-indigo-600');
+              dot.classList.add('w-1.5', 'bg-indigo-200');
+            }
+          });
+          speechEl.classList.remove('speech-text-hidden');
+        }, 280);
+      }
+
+      bubbleBox.addEventListener('mouseenter', () => { bubblePaused = true; });
+      bubbleBox.addEventListener('mouseleave', () => { bubblePaused = false; });
+
+      setInterval(() => {
+        if (!bubblePaused) cycleSpeechBubble();
+      }, 5500);
+
+      // 5. Click Robot to Wave & Cycle Insight
+      robotStage.addEventListener('click', () => {
+        robotStage.classList.remove('is-waving');
+        void robotStage.offsetWidth;
+        robotStage.classList.add('is-waving');
+        robotMoodText.textContent = 'Halo Fachri!';
+        cycleSpeechBubble();
+        setTimeout(() => {
+          robotStage.classList.remove('is-waving');
+          syncRobotPrivacyState();
+        }, 1000);
+      });
+
+      // 6. Submit Button Loading State
+      loginForm.addEventListener('submit', () => {
+        loginSubmitBtn.disabled = true;
+        loginSubmitBtn.classList.add('opacity-90', 'cursor-wait');
+        submitBtnText.textContent = 'Menyinkronkan Sesi...';
+        submitBtnIcon.classList.add('hidden');
+        submitBtnSpinner.classList.remove('hidden');
+        robotMoodText.textContent = 'Membuka Dashboard...';
+      });
+    })();
+  </script>
+</body>
+</html>

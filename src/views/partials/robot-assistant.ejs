@@ -1,0 +1,340 @@
+<%
+  const safeSuggestions = (typeof robotSuggestions !== 'undefined' && Array.isArray(robotSuggestions) && robotSuggestions.length > 0)
+    ? robotSuggestions
+    : [
+        { text: 'Lamaran Otsuka ini 95% cocok, skill FEFO kamu sudah cukup!', actionLabel: 'Cek Detail Otsuka', draftId: 'draft-1' },
+        { text: 'Ingatkan follow-up H+7 untuk lamaran PT Novell Pharmaceutical.', actionLabel: 'Cek Follow-Up', draftId: 'draft-2' },
+        { text: 'Posisi QC PT Cika Surya hanya 18 km dari Cipanas (hemat ongkos!).', actionLabel: 'Buka Draf', draftId: 'draft-3' }
+      ];
+  const safeOwnerName = (typeof profile !== 'undefined' && profile && profile.fullName)
+    ? profile.fullName.split(' ')[0]
+    : 'Fachri';
+%>
+
+<style>
+  /* ========================================================================
+     3D VOLUMETRIC AI ROBOT & INTERACTIVE MOTION STYLES (SELF-CONTAINED)
+     ======================================================================== */
+  @keyframes jbRobotLevitate {
+    0%, 100% { transform: translate3d(0, 0px, 0) rotateZ(-1deg); }
+    50% { transform: translate3d(0, -10px, 0) rotateZ(1.5deg); }
+  }
+
+  @keyframes jbHoloRingPulse {
+    0%, 100% { transform: scale(1) rotateX(68deg); opacity: 0.75; }
+    50% { transform: scale(0.84) rotateX(68deg); opacity: 0.35; }
+  }
+
+  @keyframes jbRobotJump {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); }
+    25% { transform: translate3d(0, 4px, 0) scale(1.08, 0.92); }
+    55% { transform: translate3d(0, -18px, 0) scale(0.95, 1.06); }
+    80% { transform: translate3d(0, 2px, 0) scale(1.03, 0.97); }
+  }
+
+  @keyframes jbArmWave3D {
+    0%, 100% { transform: rotate(0deg); }
+    18% { transform: rotate(-42deg) translateY(-2px); }
+    36% { transform: rotate(14deg); }
+    54% { transform: rotate(-38deg) translateY(-2px); }
+    72% { transform: rotate(10deg); }
+  }
+
+  @keyframes jbEyeBlink3D {
+    0%, 90%, 100% { transform: scaleY(1); }
+    94% { transform: scaleY(0.08); }
+  }
+
+  @keyframes jbAntennaOrbit {
+    0%, 100% { transform: scale(1); filter: drop-shadow(0 0 6px rgba(99, 102, 241, 0.85)); }
+    50% { transform: scale(1.28); filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.95)); }
+  }
+
+  @keyframes jbVisorScan {
+    0% { transform: translateX(-36px); opacity: 0; }
+    30% { opacity: 0.65; }
+    70% { opacity: 0.65; }
+    100% { transform: translateX(36px); opacity: 0; }
+  }
+
+  @keyframes jbBubbleSpring {
+    0% { opacity: 0; transform: translateY(14px) scale(0.9); }
+    70% { opacity: 1; transform: translateY(-2px) scale(1.01); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  @keyframes jbSoundBar {
+    0%, 100% { height: 4px; }
+    50% { height: 14px; }
+  }
+
+  #jobberRobotWidget .jb-levitate {
+    animation: jbRobotLevitate 3.4s ease-in-out infinite;
+    transform-style: preserve-3d;
+  }
+
+  #jobberRobotWidget .jb-jump-now {
+    animation: jbRobotJump 0.68s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  #jobberRobotWidget .jb-holo-shadow {
+    animation: jbHoloRingPulse 3.4s ease-in-out infinite;
+  }
+
+  #jobberRobotWidget .jb-arm-wave {
+    transform-origin: 112px 104px;
+    animation: jbArmWave3D 1.15s ease-in-out 2;
+  }
+
+  #jobberRobotWidget .jb-eyes-blink {
+    transform-origin: 75px 60px;
+    animation: jbEyeBlink3D 4.4s infinite;
+  }
+
+  #jobberRobotWidget .jb-antenna-core {
+    transform-origin: 75px 11px;
+    animation: jbAntennaOrbit 2.2s ease-in-out infinite;
+  }
+
+  #jobberRobotWidget .jb-visor-glare {
+    animation: jbVisorScan 3.8s ease-in-out infinite;
+  }
+
+  #jobberRobotWidget .jb-bubble-anim {
+    animation: jbBubbleSpring 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  #jobberRobotWidget .jb-wave-bar {
+    display: inline-block;
+    width: 3px;
+    border-radius: 99px;
+    background: #4F46E5;
+    animation: jbSoundBar 0.7s ease-in-out infinite;
+  }
+  #jobberRobotWidget .jb-wave-bar:nth-child(2) { animation-delay: 0.15s; }
+  #jobberRobotWidget .jb-wave-bar:nth-child(3) { animation-delay: 0.3s; }
+  #jobberRobotWidget .jb-wave-bar:nth-child(4) { animation-delay: 0.45s; }
+</style>
+
+<div id="jobberRobotWidget"
+     data-owner-name="<%= safeOwnerName %>"
+     data-suggestions='<%- JSON.stringify(safeSuggestions).replace(/'/g, "&#39;") %>'
+     class="fixed bottom-20 lg:bottom-6 right-4 lg:right-6 z-50 flex flex-col items-end gap-2 select-none">
+
+  <!-- Gelembung Percakapan & Saran Kontekstual 3D Glass -->
+  <div id="robotSpeechBubble"
+       class="jb-bubble-anim w-[310px] sm:w-[340px] rounded-[26px] p-4 bg-white/95 backdrop-blur-xl border border-indigo-200/90 shadow-2xl shadow-indigo-950/15 text-slate-800 transition-all duration-300">
+    <div class="flex items-center justify-between gap-2 mb-1.5">
+      <div class="flex items-center gap-2">
+        <span class="relative flex h-2.5 w-2.5">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+        </span>
+        <span id="robotBadgeLabel" class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600">
+          Jobber 3D AI Co-Pilot
+        </span>
+        <!-- Indikator gelombang suara saat robot berbicara -->
+        <span id="robotVoiceWave" class="inline-flex items-center gap-0.5 h-3.5 ml-1">
+          <i class="jb-wave-bar"></i>
+          <i class="jb-wave-bar"></i>
+          <i class="jb-wave-bar"></i>
+          <i class="jb-wave-bar"></i>
+        </span>
+      </div>
+      <button type="button" onclick="window.JobberRobot && window.JobberRobot.toggleBubble(false)"
+              aria-label="Perkecil asisten robot"
+              class="w-6 h-6 rounded-full hover:bg-indigo-50 text-slate-400 hover:text-indigo-700 flex items-center justify-center text-xs font-bold transition">
+        —
+      </button>
+    </div>
+
+    <p id="robotGreetingTitle" class="text-xs font-extrabold text-slate-900 mb-1">
+      Halo <%= safeOwnerName %>! 👋
+    </p>
+    <p id="robotMessageText" class="text-xs text-slate-600 leading-relaxed">
+      <%= safeSuggestions[0].text %>
+    </p>
+
+    <!-- Tombol Interaksi Dinamis -->
+    <div class="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
+      <div class="flex items-center gap-1">
+        <button type="button" onclick="window.JobberRobot && window.JobberRobot.waveAndGreet()"
+                class="px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold transition active:scale-95">
+          👋 Sapa
+        </button>
+        <button type="button" onclick="window.JobberRobot && window.JobberRobot.nextSuggestion()"
+                class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition active:scale-95">
+          💡 Saran
+        </button>
+      </div>
+      <button type="button" id="robotPrimaryActionBtn"
+              onclick="window.JobberRobot && window.JobberRobot.triggerPrimaryAction()"
+              class="px-3 py-1 rounded-full bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 text-white text-[11px] font-extrabold shadow-md shadow-indigo-500/25 hover:brightness-110 active:scale-95 transition">
+        <%= safeSuggestions[0].actionLabel || 'Buka Draf' %>
+      </button>
+    </div>
+
+    <!-- Mini-Chat Tanya AI Langsung -->
+    <form id="robotQuickAskForm" class="mt-2.5 flex items-center gap-1.5">
+      <input type="text" id="robotQuickAskInput"
+             placeholder="Tanya saran CV, ongkos, interview..."
+             class="flex-1 px-3 py-1.5 rounded-full bg-slate-100/90 border border-slate-200/80 text-[11px] text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition" />
+      <button type="submit"
+              class="px-3 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold active:scale-95 transition">
+        Kirim
+      </button>
+    </form>
+  </div>
+
+  <!-- ======================================================================
+       3D TACTILE MECHA-COMPANION AVATAR (MULTI-LAYER LIGHTING & EXPRESSIONS)
+       ====================================================================== -->
+  <button type="button" id="jobberRobotAvatarBtn"
+          onclick="window.JobberRobot && window.JobberRobot.handleAvatarClick()"
+          title="Klik untuk interaksi & saran AI"
+          class="group relative w-20 h-24 sm:w-[88px] sm:h-[100px] flex flex-col items-center justify-center focus:outline-none cursor-pointer">
+
+    <!-- Badge Notifikasi Baru -->
+    <span id="robotUnreadDot"
+          class="hidden absolute top-1 right-1 z-20 w-5 h-5 rounded-full bg-gradient-to-tr from-indigo-600 to-violet-500 text-white text-[10px] font-extrabold flex items-center justify-center shadow-lg ring-2 ring-white animate-bounce">
+      !
+    </span>
+
+    <!-- Tubuh Robot 3D Melayang -->
+    <div id="robotBodyWrapper" class="jb-levitate w-full h-full flex items-center justify-center transition-transform duration-200 group-hover:scale-105">
+      <svg id="widgetRobot3DSvg" viewBox="0 0 150 160" class="w-full h-full overflow-visible" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <!-- 3D Ceramic Glossy Shell Gradient -->
+          <radialGradient id="rb3dShell" cx="32%" cy="24%" r="72%">
+            <stop offset="0%" stop-color="#FFFFFF"/>
+            <stop offset="48%" stop-color="#F1F5FF"/>
+            <stop offset="82%" stop-color="#C7D2FE"/>
+            <stop offset="100%" stop-color="#94A3B8"/>
+          </radialGradient>
+
+          <!-- 3D Metallic Indigo Accent -->
+          <linearGradient id="rb3dIndigo" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#A5B4FC"/>
+            <stop offset="45%" stop-color="#4F46E5"/>
+            <stop offset="100%" stop-color="#312E81"/>
+          </linearGradient>
+
+          <!-- 3D Obsidian Glass Visor -->
+          <linearGradient id="rb3dVisor" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#1E293B"/>
+            <stop offset="55%" stop-color="#090D16"/>
+            <stop offset="100%" stop-color="#020617"/>
+          </linearGradient>
+
+          <!-- Glowing Cyan Core -->
+          <radialGradient id="rb3dCoreGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#BAE6FD"/>
+            <stop offset="50%" stop-color="#38BDF8"/>
+            <stop offset="100%" stop-color="#4F46E5"/>
+          </radialGradient>
+
+          <!-- Soft 3D Drop Shadow -->
+          <filter id="rb3dDropShadow" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="8" stdDeviation="6" flood-color="#312E81" flood-opacity="0.24"/>
+          </filter>
+        </defs>
+
+        <!-- Cincin Hologram Melayang di Bawah Robot -->
+        <ellipse class="jb-holo-shadow" cx="75" cy="148" rx="34" ry="9" fill="none" stroke="#6366F1" stroke-width="2.5" stroke-dasharray="10 5"/>
+        <ellipse class="jb-holo-shadow" cx="75" cy="148" rx="22" ry="5" fill="rgba(79, 70, 229, 0.16)"/>
+
+        <!-- Grup Badan & Tangan 3D -->
+        <g filter="url(#rb3dDropShadow)">
+          <!-- Tangan Kiri 3D -->
+          <g id="widgetRobotLeftArm">
+            <ellipse cx="33" cy="112" rx="8.5" ry="14" transform="rotate(20 33 112)" fill="url(#rb3dShell)" stroke="#E0E7FF" stroke-width="1.5"/>
+            <circle cx="31" cy="107" r="3" fill="#FFFFFF" opacity="0.8"/>
+          </g>
+
+          <!-- Torso Kapsul 3D -->
+          <rect x="47" y="96" width="56" height="38" rx="19" fill="url(#rb3dShell)" stroke="#E0E7FF" stroke-width="1.5"/>
+          <!-- Chest Core Reactor -->
+          <circle cx="75" cy="115" r="9.5" fill="#1E1B4B"/>
+          <circle cx="75" cy="115" r="6.5" fill="url(#rb3dCoreGlow)"/>
+          <circle cx="73" cy="113" r="2" fill="#FFFFFF" opacity="0.9"/>
+
+          <!-- Tangan Kanan 3D (Bisa Melambai!) -->
+          <g id="widgetRobotRightArm" class="jb-arm-wave">
+            <ellipse cx="117" cy="108" rx="8.5" ry="14" transform="rotate(-24 117 108)" fill="url(#rb3dShell)" stroke="#C7D2FE" stroke-width="1.5"/>
+            <circle cx="115" cy="103" r="3" fill="#FFFFFF" opacity="0.85"/>
+          </g>
+
+          <!-- Grup Kepala 3D (Menoleh Mengikuti Kursor!) -->
+          <g id="widgetRobotHeadGroup" style="transform-origin: 75px 60px; transition: transform 0.16s ease-out;">
+            <!-- Antena 3D -->
+            <rect x="72.5" y="13" width="5" height="14" rx="2.5" fill="url(#rb3dIndigo)"/>
+            <circle class="jb-antenna-core" cx="75" cy="11" r="6.5" fill="url(#rb3dCoreGlow)"/>
+            <circle cx="73" cy="9" r="2.2" fill="#FFFFFF"/>
+
+            <!-- Headset / Telinga 3D Kiri & Kanan -->
+            <rect x="17" y="47" width="13" height="28" rx="6.5" fill="url(#rb3dIndigo)"/>
+            <rect x="19" y="51" width="3" height="14" rx="1.5" fill="#C7D2FE" opacity="0.7"/>
+            <rect x="120" y="47" width="13" height="28" rx="6.5" fill="url(#rb3dIndigo)"/>
+            <rect x="128" y="51" width="3" height="14" rx="1.5" fill="#C7D2FE" opacity="0.7"/>
+
+            <!-- Helm Kepala 3D Glossy -->
+            <rect x="26" y="25" width="98" height="72" rx="35" fill="url(#rb3dShell)" stroke="#FFFFFF" stroke-width="2"/>
+            <!-- Specular Rim Highlight Atas -->
+            <path d="M44 31 Q75 24 106 31" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" fill="none" opacity="0.9"/>
+
+            <!-- Visor Kaca Hitam 3D -->
+            <rect x="36" y="38" width="78" height="46" rx="22" fill="url(#rb3dVisor)" stroke="#334155" stroke-width="1.5"/>
+
+            <!-- Kilau Kaca Visor Bergerak -->
+            <clipPath id="visorClip">
+              <rect x="36" y="38" width="78" height="46" rx="22"/>
+            </clipPath>
+            <g clip-path="url(#visorClip)">
+              <polygon class="jb-visor-glare" points="45,36 62,36 48,86 31,86" fill="rgba(255,255,255,0.12)"/>
+            </g>
+
+            <!-- Wajah Digital Dinamis (Mengikuti Kursor) -->
+            <g id="widgetRobotEyes" class="jb-eyes-blink" style="transition: transform 0.12s ease-out;">
+              <!-- Ekspresi Normal / Happy -->
+              <g id="faceExprNormal">
+                <circle cx="57" cy="59" r="7.5" fill="#38BDF8"/>
+                <circle cx="54.5" cy="56.5" r="2.6" fill="#FFFFFF"/>
+                <circle cx="93" cy="59" r="7.5" fill="#38BDF8"/>
+                <circle cx="90.5" cy="56.5" r="2.6" fill="#FFFFFF"/>
+                <!-- Pipi Merona Digital -->
+                <ellipse cx="47" cy="68" rx="4.5" ry="2.2" fill="#F472B6" opacity="0.55"/>
+                <ellipse cx="103" cy="68" rx="4.5" ry="2.2" fill="#F472B6" opacity="0.55"/>
+                <!-- Mulut Senyum -->
+                <path d="M67 69 Q75 76 83 69" stroke="#38BDF8" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+              </g>
+
+              <!-- Ekspresi Excited / Happy Arc (^ ^) -->
+              <g id="faceExprHappy" class="hidden">
+                <path d="M49 61 Q57 50 65 61" stroke="#38BDF8" stroke-width="4" stroke-linecap="round" fill="none"/>
+                <path d="M85 61 Q93 50 101 61" stroke="#38BDF8" stroke-width="4" stroke-linecap="round" fill="none"/>
+                <ellipse cx="47" cy="68" rx="5" ry="2.5" fill="#F472B6" opacity="0.75"/>
+                <ellipse cx="103" cy="68" rx="5" ry="2.5" fill="#F472B6" opacity="0.75"/>
+                <path d="M65 68 Q75 79 85 68 Z" fill="#38BDF8"/>
+              </g>
+
+              <!-- Ekspresi Wink (Kedip Sebelah Mata) -->
+              <g id="faceExprWink" class="hidden">
+                <circle cx="57" cy="59" r="7.5" fill="#38BDF8"/>
+                <circle cx="54.5" cy="56.5" r="2.6" fill="#FFFFFF"/>
+                <path d="M86 59 L100 59" stroke="#38BDF8" stroke-width="4" stroke-linecap="round"/>
+                <path d="M67 69 Q75 76 83 69" stroke="#38BDF8" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+              </g>
+
+              <!-- Ekspresi Thinking / Scanning -->
+              <g id="faceExprThinking" class="hidden">
+                <circle cx="57" cy="58" r="6.5" fill="none" stroke="#A5B4FC" stroke-width="3" stroke-dasharray="10 4"/>
+                <circle cx="93" cy="58" r="6.5" fill="none" stroke="#38BDF8" stroke-width="3" stroke-dasharray="10 4"/>
+                <line x1="67" y1="71" x2="83" y2="71" stroke="#A5B4FC" stroke-width="3" stroke-linecap="round"/>
+              </g>
+            </g>
+          </g>
+        </g>
+      </svg>
+    </div>
+  </button>
+</div>
