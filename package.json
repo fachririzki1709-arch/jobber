@@ -1,34 +1,39 @@
 {
   "name": "jobber-personal-edition",
   "version": "4.0.0",
+  "private": true,
   "description": "Jobber — Personal Edition v4.0 Cross-Platform Web & Mobile Sync + Glassmorphism Login + 3D AI Robot Assistant",
   "main": "server.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js"
+    "dev": "nodemon server.js",
+    "preview": "node preview.js"
   },
   "dependencies": {
-    "@google/generative-ai": "^0.21.0",
+    "@google/generative-ai": "^0.24.1",
     "bcryptjs": "^2.4.3",
     "connect-mongo": "^5.1.0",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "ejs": "^3.1.10",
-    "express": "^4.19.2",
-    "express-rate-limit": "^7.4.0",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
     "express-session": "^1.18.0",
-    "helmet": "^7.1.0",
+    "helmet": "^7.2.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.6.1",
+    "mongoose": "^8.9.5",
     "multer": "^1.4.5-lts.1",
     "node-cron": "^3.0.3",
-    "nodemailer": "^6.9.15",
+    "nodemailer": "^6.9.16",
     "pdf-lib": "^1.17.1",
     "pdf-parse": "^1.1.1",
-    "socket.io": "^4.7.5"
+    "socket.io": "^4.8.1"
   },
   "devDependencies": {
-    "nodemon": "^3.1.4"
+    "nodemon": "^3.1.7"
   }
 }
