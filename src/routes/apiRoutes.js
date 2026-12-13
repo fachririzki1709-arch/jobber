@@ -45,8 +45,9 @@ const {
 } = require('../services/pdfService');
 
 const { computeAndSaveExpense } = require('../services/commuteService');
-const { getDailyEmailQuotaStats } = require('../services/mailerQueueService');
-const { sendHighMatchAlerts } = require('../services/notificationService');
+const { getDailyEmailQuotaStats, dispatchSingleDraftEmail } = require('../services/mailerQueueService');
+
+onst { sendHighMatchAlerts } = require('../services/notificationService');
 const {
   runPortalAutoScan,
   getPortalScanConfig,
@@ -372,13 +373,37 @@ router.post('/drafts/:id/send-email', requireOwnerAuth, async (req, res) => {
 
     if (req.body.emailSubject) draft.emailSubject = req.body.emailSubject;
     if (req.body.coverLetterBody) draft.coverLetterBody = req.body.coverLetterBody;
-    if (req.body.presetId) draft.presetId = req.body.presetId;
+
+    const skipAttachment = req.body.presetId === 'NONE';
+    if (!skipAttachment && req.body.presetId) {
+      draft.presetId = req.body.presetId;
+    }
+    await draft.save();
+
+    const io = req.app.get('io');
+    const sendNow = req.body.sendNow !== false;
+
+    if (sendNow) {
+      const dispatchResult = await dispatchSingleDraftEmail(draft._id, { skipAttachment });
+      if (io) {
+        io.to('owner_room').emit('sync:draft_updated', {
+          draftId: String(draft._id),
+          status: 'Terkirim'
+        });
+      }
+
+      return res.json({
+        success: true,
+        message: `Email lamaran berhasil terkirim ke ${dispatchResult.recipientEmail} (${dispatchResult.attachmentCount} lampiran PDF). Cek folder Terkirim Gmail Anda.`,
+        draft: dispatchResult.draft,
+        quota: getDailyEmailQuotaStats()
+      });
+    }
 
     draft.status = 'Queued_Email';
     draft.queuedForSendAt = new Date();
     await draft.save();
 
-    const io = req.app.get('io');
     if (io) {
       io.to('owner_room').emit('sync:draft_updated', {
         draftId: String(draft._id),
@@ -393,9 +418,11 @@ router.post('/drafts/:id/send-email', requireOwnerAuth, async (req, res) => {
       quota: getDailyEmailQuotaStats()
     });
   } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
+    console.error('[Send Email Error]:', err.message);
+    return res.status(400).json({ success: false, message: err.message });
   }
 });
+
 
 // Tandai sudah dikirim manual lewat aplikasi Gmail HP / perangkat lain
 router.post('/drafts/:id/mark-email-sent', requireOwnerAuth, async (req, res) => {

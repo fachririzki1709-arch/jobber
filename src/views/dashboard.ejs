@@ -1038,9 +1038,13 @@
 
     <!-- Bar Tombol Eksekusi -->
     <div class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row flex-wrap gap-2">
-      <button type="button" id="execBtnSendQueue" onclick="submitQueueEmail()" class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
-        Kirim Email Otomatis (Antrean)
-      </button>
+         <button type="button" id="execBtnSendQueue" onclick="submitQueueEmail(true)" class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
+     Kirim Email Sekarang (Langsung)
+   </button>
+   <button type="button" onclick="submitQueueEmail(false)" class="py-2.5 px-3.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold transition">
+     Masuk Antrean
+   </button>
+
       <button type="button" id="execBtnOpenGmail" onclick="openGmailDirect()" class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
         Buka & Kirim via Gmail HP
       </button>
@@ -1132,17 +1136,26 @@
       };
 
       // Isi Preset PDF
-      const presetSelect = document.getElementById('execPresetSelect');
-      const downloadBtn = document.getElementById('execDownloadPdfBtn');
-      if (store.presets.length > 0) {
-        presetSelect.innerHTML = store.presets.map(p =>
-          `<option value="${p._id}" ${draft.presetId && String(draft.presetId._id || draft.presetId) === String(p._id) ? 'selected' : ''}>${p.presetName}</option>`
-        ).join('');
-        const updatePdfHref = () => {
-          downloadBtn.href = `/api/v1/presets/${presetSelect.value}/download`;
-        };
-        presetSelect.onchange = updatePdfHref;
-        updatePdfHref();
+        const presetSelect = document.getElementById('execPresetSelect');
+   const downloadBtn = document.getElementById('execDownloadPdfBtn');
+   const presetOptions = store.presets.map(p =>
+     `<option value="${p._id}" ${draft.presetId && String(draft.presetId._id || draft.presetId) === String(p._id) ? 'selected' : ''}>${p.presetName}</option>`
+   );
+   presetOptions.push('<option value="NONE">Tanpa Lampiran PDF (Teks Saja)</option>');
+   presetSelect.innerHTML = presetOptions.join('');
+
+   const updatePdfHref = () => {
+     if (!presetSelect.value || presetSelect.value === 'NONE') {
+       downloadBtn.classList.add('opacity-50', 'pointer-events-none');
+       downloadBtn.href = '#';
+     } else {
+       downloadBtn.classList.remove('opacity-50', 'pointer-events-none');
+       downloadBtn.href = `/api/v1/presets/${presetSelect.value}/download`;
+     }
+   };
+   presetSelect.onchange = updatePdfHref;
+   updatePdfHref();
+
       } else {
         presetSelect.innerHTML = '<option value="">Belum ada preset PDF</option>';
         downloadBtn.href = '/documents';
@@ -1175,40 +1188,41 @@
       alert('Teks berhasil disalin ke clipboard!');
     };
 
-    window.submitQueueEmail = async function () {
-      if (!currentDraft) return;
-      const ackCheck = document.getElementById('execLearningAck');
-      if (!ackCheck.checked) {
-        alert('Centang "Saya Paham" pada bagian 5 Jobdesk Utama terlebih dahulu.');
-        return;
-      }
+     window.submitQueueEmail = async function (sendNow = true) {
+   if (!currentDraft) return;
+   const ackCheck = document.getElementById('execLearningAck');
+   if (!ackCheck.checked) {
+     alert('Centang "Saya Paham" pada bagian 5 Jobdesk Utama terlebih dahulu.');
+     return;
+   }
 
-      const btn = document.getElementById('execBtnSendQueue');
-      btn.disabled = true;
-      btn.textContent = 'Memasukkan ke Antrean...';
+   const btn = document.getElementById('execBtnSendQueue');
+   btn.disabled = true;
+   btn.textContent = sendNow ? 'Mengirim ke Gmail...' : 'Memasukkan ke Antrean...';
 
-      try {
-        const res = await fetch(`/api/v1/drafts/${currentDraft._id}/send-email`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            forceOverride: document.getElementById('execForceOverride').checked,
-            targetEmail: document.getElementById('execTargetEmail').value.trim(),
-            emailSubject: document.getElementById('execSubjectInput').value.trim(),
-            coverLetterBody: document.getElementById('execBodyInput').value,
-            presetId: document.getElementById('execPresetSelect').value || undefined
-          })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.success) throw new Error(data.message || 'Gagal mengirim ke antrean.');
-        alert(data.message);
-        window.location.reload();
-      } catch (err) {
-        alert(err.message);
-        btn.disabled = false;
-        btn.textContent = 'Kirim Email Otomatis (Antrean)';
-      }
-    };
+   try {
+     const res = await fetch(`/api/v1/drafts/${currentDraft._id}/send-email`, {
+       method: 'POST',
+       headers: { 'Content-Type': 'application/json' },
+       body: JSON.stringify({
+         sendNow,
+         forceOverride: document.getElementById('execForceOverride').checked,
+         targetEmail: document.getElementById('execTargetEmail').value.trim(),
+         emailSubject: document.getElementById('execSubjectInput').value.trim(),
+         coverLetterBody: document.getElementById('execBodyInput').value,
+         presetId: document.getElementById('execPresetSelect').value || undefined
+       })
+     });
+     const data = await res.json();
+     if (!res.ok || !data.success) throw new Error(data.message || 'Gagal mengirim email.');
+     alert(data.message);
+     window.location.reload();
+   } catch (err) {
+     alert(err.message);
+     btn.disabled = false;
+     btn.textContent = 'Kirim Email Sekarang (Langsung)';
+   }
+ };
 
     window.openGmailDirect = async function () {
       if (!currentDraft) return;
