@@ -425,6 +425,15 @@
               <span><%= error %></span>
             </div>
           <% } %>
+          <!-- Client-Side Error Alert Box -->
+          <div id="clientErrorAlert" class="hidden mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
+            <svg class="w-4 h-4 shrink-0 text-rose-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="9"/>
+              <line x1="12" y1="8" x2="12" y2="12"/>
+              <line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+            <span id="clientErrorText"></span>
+          </div>
 
           <!-- Login Form -->
           <form id="jobberLoginForm" action="/login" method="POST" class="mt-6 space-y-5">
@@ -673,16 +682,62 @@
         }, 1000);
       });
 
-      // 6. Submit Button Loading State
-      loginForm.addEventListener('submit', () => {
+            // 6. AJAX Fetch Submit Handler (Auto Redirect & Inline Error)
+      const clientErrorAlert = document.getElementById('clientErrorAlert');
+      const clientErrorText = document.getElementById('clientErrorText');
+      const rememberCheckbox = loginForm.querySelector('input[name="remember"]');
+
+      loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (clientErrorAlert) clientErrorAlert.classList.add('hidden');
+
         loginSubmitBtn.disabled = true;
         loginSubmitBtn.classList.add('opacity-90', 'cursor-wait');
         submitBtnText.textContent = 'Menyinkronkan Sesi...';
         submitBtnIcon.classList.add('hidden');
         submitBtnSpinner.classList.remove('hidden');
-        robotMoodText.textContent = 'Membuka Dashboard...';
+        robotMoodText.textContent = 'Memverifikasi Akses...';
+
+        try {
+          const response = await fetch('/login', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+              email: emailInput.value.trim(),
+              username: emailInput.value.trim(),
+              password: passwordInput.value,
+              remember: rememberCheckbox ? rememberCheckbox.checked : true
+            })
+          });
+
+          const data = await response.json();
+
+          if (response.ok && data.success) {
+            submitBtnText.textContent = 'Membuka Workspace...';
+            robotMoodText.textContent = 'Akses Diterima!';
+            window.location.href = data.redirectTo || '/dashboard';
+            return;
+          }
+
+          throw new Error(data.message || 'Kata sandi atau akun owner tidak sesuai.');
+        } catch (err) {
+          loginSubmitBtn.disabled = false;
+          loginSubmitBtn.classList.remove('opacity-90', 'cursor-wait');
+          submitBtnText.textContent = 'Masuk ke Dashboard';
+          submitBtnIcon.classList.remove('hidden');
+          submitBtnSpinner.classList.add('hidden');
+          robotMoodText.textContent = 'Akses Ditolak';
+
+          if (clientErrorAlert && clientErrorText) {
+            clientErrorText.textContent = err.message;
+            clientErrorAlert.classList.remove('hidden');
+          }
+        }
       });
-    })();
   </script>
 </body>
 </html>
