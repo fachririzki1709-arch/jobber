@@ -47,6 +47,11 @@ const {
 const { computeAndSaveExpense } = require('../services/commuteService');
 const { getDailyEmailQuotaStats } = require('../services/mailerQueueService');
 const { sendHighMatchAlerts } = require('../services/notificationService');
+const {
+  runPortalAutoScan,
+  getPortalScanConfig,
+  updatePortalScanConfig
+} = require('../services/cronService');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
 
@@ -691,131 +696,37 @@ router.post('/portals', requireOwnerAuth, async (req, res) => {
   }
 });
 
-// FR-14: Sinkronisasi / Tarik Loker dari Portal Terdaftar
+// FR-14: Ambil & Ubah Jadwal Jam Auto-Scanning Portal Loker (WIB)
+router.get('/portals/scan-config', requireOwnerAuth, async (req, res) => {
+  try {
+    const config = await getPortalScanConfig();
+    return res.json({ success: true, config });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.post('/portals/scan-config', requireOwnerAuth, async (req, res) => {
+  try {
+    const { enabled, scheduleTimes } = req.body;
+    const config = await updatePortalScanConfig({ enabled, scheduleTimes });
+    return res.json({
+      success: true,
+      message: 'Jadwal Auto-Scanning Portal Loker berhasil diperbarui.',
+      config
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// FR-14: Refresh / Tarik Loker Manual dari Semua Portal atau Satu Portal
 router.post('/portals/sync', requireOwnerAuth, async (req, res) => {
   try {
     const portalId = req.body.portalId || null;
-    const query = portalId ? { _id: portalId } : {};
-    const portals = await JobPortal.find(query).limit(5);
-
-    if (portals.length === 0) {
-      return res.status(404).json({ success: false, message: 'Belum ada portal loker yang terdaftar.' });
-    }
-
-    const profile = await CandidateProfile.findOne({});
-    const cvDoc = await DocumentAsset.findOne({ docType: 'CV' }).sort({ createdAt: -1 });
-    const cvText = cvDoc ? cvDoc.extractedText : (profile?.experienceSummary || '');
-    const results = [];
-
-    for (const portal of portals) {
-      try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 9000);
-        const response = await fetch(portal.url, {
-          signal: controller.signal,
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-            'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8'
-          }
-        });
-        clearTimeout(timeout);
-
-        if (!response.ok) {
-          results.push({ portal: portal.name, status: 'blocked_or_error', code: response.status });
-          continue;
-        }
-
-        const html = await response.text();
-        const strippedText = html
-          .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-          .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-          .replace(/<[^>]+>/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 6000);
-
-        if (strippedText.length < 150) {
-          results.push({ portal: portal.name, status: 'empty_content' });
-          continue;
-        }
-
-        const parsedJob = await parseJobPosterOrText({
-          rawText: `Sumber Portal: ${portal.name} (${portal.regionTag})\n${strippedText}`,
-          sourceUrl: portal.url
-        });
-
-        const aiPack = await evaluateJobAndGeneratePack({
-          jobData: parsedJob,
-          profile,
-          cvText,
-          isEcoMode: Boolean(profile?.isEcoMode)
-        });
-
-        const existingJob = await JobListing.findOne({
-          companyName: parsedJob.companyName,
-          jobTitle: parsedJob.jobTitle
-        });
-
-        if (!existingJob && parsedJob.companyName && parsedJob.companyName !== 'Perusahaan Tanpa Nama') {
-          const destCoords = getDefaultRegionCoords(parsedJob.region);
-          const job = await JobListing.create({
-            ...parsedJob,
-            destinationCoordinates: destCoords,
-            matchScore: aiPack.matchScore,
-            matchReason: aiPack.matchReason,
-            matchedSkills: aiPack.matchedSkills,
-            missingSkills: aiPack.missingSkills,
-            scamScore: aiPack.scamScore,
-            scamFlags: aiPack.scamFlags,
-            isScamBlocked: aiPack.isScamBlocked,
-            recommendedPresetName: aiPack.recommendedPresetName
-          });
-
-          const preset = await DocumentBundlePreset.findOne({
-            presetName: new RegExp(aiPack.recommendedPresetName, 'i')
-          }) || await DocumentBundlePreset.findOne({});
-
-          const draft = await ApplicationDraft.create({
-            jobId: job._id,
-            presetId: preset ? preset._id : null,
-            emailSubject: aiPack.emailSubject,
-            coverLetterBody: aiPack.coverLetterBody,
-            formCheatSheet: aiPack.formCheatSheet,
-            status: (!aiPack.isScamBlocked && aiPack.matchScore > 75) ? 'Draf' : 'Baru'
-          });
-
-          await JobdeskLearning.create({
-            draftId: draft._id,
-            companySummary: aiPack.companySummary,
-            fiveKeyJobdesks: aiPack.fiveKeyJobdesks,
-            technicalGlossary: aiPack.technicalGlossary,
-            isUnderstood: false
-          });
-
-          if (profile?.activeOrigin) {
-            await computeAndSaveExpense({
-              draftId: draft._id,
-              activeOrigin: profile.activeOrigin,
-              destinationCoords: destCoords,
-              destinationLabel: `${job.companyName} (${job.region})`
-            });
-          }
-
-          results.push({ portal: portal.name, status: 'imported', jobTitle: job.jobTitle, companyName: job.companyName });
-        } else {
-          results.push({ portal: portal.name, status: 'no_new_jobs' });
-        }
-      } catch (portalErr) {
-        results.push({ portal: portal.name, status: 'failed', message: portalErr.message });
-      }
-    }
-
-    return res.json({
-      success: true,
-      message: 'Sinkronisasi portal selesai.',
-      results
-    });
+    const scanResult = await runPortalAutoScan({ portalId, trigger: 'manual' });
+    const statusCode = scanResult.success ? 200 : 409;
+    return res.status(statusCode).json(scanResult);
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -830,6 +741,7 @@ router.delete('/portals/:id', requireOwnerAuth, async (req, res) => {
     return res.status(500).json({ success: false, message: err.message });
   }
 });
+
 
 // FR-18: Simulasi Interview HRD AI
 router.post('/interview/start', requireOwnerAuth, async (req, res) => {

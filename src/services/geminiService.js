@@ -210,6 +210,73 @@ URL: ${sourceUrl || ''}`;
     scamFlags: [...new Set([...localFlags, ...(Array.isArray(parsed.scamFlags) ? parsed.scamFlags : [])])]
   };
 }
+// Ekstrak beberapa lowongan kerja sekaligus dari HTML / RSS Feed Portal Loker
+async function extractMultipleJobsFromPortalHtml({ portalName, regionTag, sourceUrl, contentText }) {
+  if (!contentText || contentText.trim().length < 80) return [];
+
+  if (!genAI) {
+    return [];
+  }
+
+  const prompt = `Anda adalah parser lowongan kerja untuk kandidat di Jawa Barat (target wilayah: Cianjur, Karawang, Cikarang, Cikampek, Sukabumi, Parung Kuda; target posisi: Staff Gudang, Logistik, Admin, Warehouse, Quality Control, Operator, IT Support).
+Dari potongan teks/RSS halaman portal "${portalName}" (${sourceUrl}) berikut, ekstrak maksimal 5 lowongan kerja nyata yang paling relevan menjadi JSON array murni tanpa markdown.
+Abaikan teks menu navigasi, iklan, atau artikel tips kerja. Jika tidak ada lowongan valid, kembalikan [].
+
+Format wajib JSON array:
+[
+  {
+    "companyName": "Nama Perusahaan (jangan isi 'Perusahaan Tanpa Nama' jika tidak jelas, lewati saja)",
+    "jobTitle": "Nama Posisi Lowongan",
+    "rawLocation": "Kota/Kawasan penempatan",
+    "region": "Pilih satu: Cianjur | Karawang | Cikarang | Cikampek | Sukabumi | Parung Kuda | Lainnya",
+    "applicationType": "EMAIL | EXTERNAL_FORM | COMPANY_WEB",
+    "targetEmail": "email HRD jika tertulis, kosong jika tidak",
+    "applicationUrl": "URL detail lowongan jika ada, atau '${sourceUrl}'",
+    "mandatorySubjectRule": "Aturan subjek email jika ada, kosong jika tidak",
+    "employmentType": "Fulltime / Kontrak / Part Time",
+    "salaryRange": "Gaji jika tertulis atau Kompetitif",
+    "qualifications": ["syarat 1", "syarat 2"],
+    "rawDescription": "Ringkasan deskripsi lowongan",
+    "scamFlags": []
+  }
+]
+
+Konten Portal:
+${contentText.slice(0, 7500)}`;
+
+  const responseText = await generateContentWithFallback(prompt, {
+    responseMimeType: 'application/json'
+  });
+  const parsedList = safeJsonParse(responseText, []);
+  if (!Array.isArray(parsedList)) return [];
+
+  return parsedList
+    .filter(item => item && item.companyName && item.jobTitle && !/tanpa nama|unknown/i.test(item.companyName))
+    .slice(0, 5)
+    .map(item => {
+      const region = TARGET_REGIONS.includes(item.region)
+        ? item.region
+        : (TARGET_REGIONS.includes(regionTag) ? regionTag : normalizeRegion(`${item.rawLocation || ''} ${item.jobTitle || ''}`));
+
+      return {
+        companyName: String(item.companyName).trim(),
+        jobTitle: String(item.jobTitle).trim(),
+        rawLocation: item.rawLocation || region,
+        region,
+        applicationType: ['EMAIL', 'EXTERNAL_FORM', 'COMPANY_WEB'].includes(item.applicationType)
+          ? item.applicationType
+          : (item.targetEmail ? 'EMAIL' : 'COMPANY_WEB'),
+        targetEmail: String(item.targetEmail || '').trim(),
+        applicationUrl: String(item.applicationUrl || sourceUrl || '').trim(),
+        mandatorySubjectRule: String(item.mandatorySubjectRule || '').trim(),
+        employmentType: item.employmentType || 'Fulltime',
+        salaryRange: item.salaryRange || 'Kompetitif',
+        qualifications: Array.isArray(item.qualifications) ? item.qualifications : [],
+        rawDescription: item.rawDescription || '',
+        scamFlags: Array.isArray(item.scamFlags) ? item.scamFlags : []
+      };
+    });
+}
 
 // FR-07, FR-08, FR-10, FR-11: Evaluasi Kecocokan (>75), Anti-Scam, Surat Lamaran & 5 Jobdesk Learning Gate
 async function evaluateJobAndGeneratePack({ jobData, profile, cvText, isEcoMode = false }) {
@@ -532,9 +599,11 @@ module.exports = {
   normalizeRegion,
   getDefaultRegionCoords,
   parseJobPosterOrText,
+  extractMultipleJobsFromPortalHtml,
   evaluateJobAndGeneratePack,
   mapWebFormFields,
   generateInterviewQuestions,
   evaluateInterviewAnswer,
   buildProactiveRobotSuggestions
 };
+
