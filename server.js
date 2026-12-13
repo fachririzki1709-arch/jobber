@@ -207,8 +207,9 @@ const PORT = process.env.PORT || 3000;
     startCronJobs(io);
 
     server.listen(PORT, () => {
+      const activeOwner = process.env.OWNER_EMAIL || 'fachririzki1709@gmail.com';
       console.log(`[Jobber v4.0] Server aktif pada http://localhost:${PORT}`);
-      console.log(`[Jobber v4.0] Single-Tenant Mode terkunci untuk: ${res.locals.ownerEmail}`);
+      console.log(`[Jobber v4.0] Single-Tenant Mode terkunci untuk: ${activeOwner}`);
     });
   } catch (bootErr) {
     console.error('[Jobber v4.0] Gagal menjalankan server:', bootErr);
