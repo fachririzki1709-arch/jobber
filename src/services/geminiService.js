@@ -6,6 +6,68 @@ const genAI = process.env.GEMINI_API_KEY
 
 const TARGET_REGIONS = ['Cianjur', 'Karawang', 'Cikarang', 'Cikampek', 'Sukabumi', 'Parung Kuda'];
 
+// Daftar model Gemini Flash / Multimodal aktif untuk OCR poster, scoring CV, & interview AI
+const ACTIVE_GEMINI_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-4-hydrogen',
+  'gemini-3.6-flash'
+];
+
+function getResolvedModelList() {
+  const envModel = (process.env.GEMINI_MODEL || '').trim();
+  const isRetired = /1\.0|1\.5|2\.0|2\.5|argon/i.test(envModel);
+  if (envModel && !isRetired) {
+    return [envModel, ...ACTIVE_GEMINI_MODELS.filter(m => m !== envModel)];
+  }
+  return ACTIVE_GEMINI_MODELS;
+}
+
+// Helper pemanggil Gemini API dengan auto-fallback antar model aktif
+async function generateContentWithFallback(parts, generationConfig = null) {
+  if (!genAI) {
+    throw new Error('GEMINI_API_KEY belum dikonfigurasi.');
+  }
+
+  const models = getResolvedModelList();
+  let lastError = null;
+
+  for (const modelName of models) {
+    try {
+      const modelOptions = generationConfig
+        ? { model: modelName, generationConfig }
+        : { model: modelName };
+      const model = genAI.getGenerativeModel(modelOptions);
+      const result = await model.generateContent(parts);
+      return result.response.text();
+    } catch (err) {
+      lastError = err;
+      const msg = String(err?.message || '');
+
+      // Jika model tidak mendukung generationConfig tertentu (400), coba ulang tanpa generationConfig
+      if (generationConfig && msg.includes('400')) {
+        try {
+          const plainModel = genAI.getGenerativeModel({ model: modelName });
+          const retryResult = await plainModel.generateContent(parts);
+          return retryResult.response.text();
+        } catch (retryErr) {
+          lastError = retryErr;
+        }
+      }
+
+      // Lanjut ke model cadangan jika 404 (not found), 429 (rate limit), atau 503 (overloaded)
+      if (/404|not found|deprecated|429|quota|503|overloaded/i.test(msg)) {
+        console.warn(`[Gemini Fallback] Model ${modelName} tidak tersedia (${msg.slice(0, 90)}), mencoba model berikutnya...`);
+        continue;
+      }
+
+      throw err;
+    }
+  }
+
+  throw lastError || new Error('Seluruh model Gemini Flash gagal merespons.');
+}
+
 // Normalisasi daerah lokal otomatis (FR-01 & FR-04)
 function normalizeRegion(rawText = '') {
   const text = rawText.toLowerCase();
@@ -47,14 +109,30 @@ function quickScamCheck(text = '') {
 
 function safeJsonParse(rawText, fallback) {
   try {
-    const cleaned = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
-    return JSON.parse(cleaned);
+    const cleaned = String(rawText || '').replace(/```json/gi, '').replace(/```/g, '').trim();
+    try {
+      return JSON.parse(cleaned);
+    } catch (_) {
+      // Ekstrak blok JSON terluar ({...} atau [...]) jika model menambahkan teks tambahan
+      const firstObj = cleaned.indexOf('{');
+      const lastObj = cleaned.lastIndexOf('}');
+      const firstArr = cleaned.indexOf('[');
+      const lastArr = cleaned.lastIndexOf(']');
+
+      if (firstArr !== -1 && lastArr > firstArr && (firstObj === -1 || firstArr < firstObj)) {
+        return JSON.parse(cleaned.slice(firstArr, lastArr + 1));
+      }
+      if (firstObj !== -1 && lastObj > firstObj) {
+        return JSON.parse(cleaned.slice(firstObj, lastObj + 1));
+      }
+      return fallback;
+    }
   } catch (e) {
     return fallback;
   }
 }
 
-// FR-01: Ekstrak Poster Loker (Gambar / Teks / URL) via Gemini 1.5 Flash Vision
+// FR-01: Ekstrak Poster Loker (Gambar / Teks / URL) via Gemini Flash Vision
 async function parseJobPosterOrText({ imageBuffer, mimeType, rawText, sourceUrl }) {
   const localFlags = quickScamCheck(rawText || '');
 
@@ -77,7 +155,6 @@ async function parseJobPosterOrText({ imageBuffer, mimeType, rawText, sourceUrl 
     };
   }
 
-  const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
   const prompt = `Ekstrak informasi lowongan kerja dari gambar poster atau teks berikut menjadi JSON murni tanpa markdown:
 {
   "companyName": "Nama Perusahaan",
@@ -107,8 +184,10 @@ URL: ${sourceUrl || ''}`;
     });
   }
 
-  const result = await model.generateContent(parts);
-  const parsed = safeJsonParse(result.response.text(), {});
+  const responseText = await generateContentWithFallback(parts, {
+    responseMimeType: 'application/json'
+  });
+  const parsed = safeJsonParse(responseText, {});
   const region = TARGET_REGIONS.includes(parsed.region)
     ? parsed.region
     : normalizeRegion(`${parsed.rawLocation || ''} ${rawText || ''}`);
@@ -137,6 +216,19 @@ async function evaluateJobAndGeneratePack({ jobData, profile, cvText, isEcoMode 
   const combinedText = `${jobData.companyName} ${jobData.jobTitle} ${jobData.rawDescription} ${(jobData.qualifications || []).join(' ')}`;
   const localScam = quickScamCheck(combinedText);
 
+  const safeProfile = profile || {
+    fullName: 'Fachri Rizki Fadillah',
+    email: 'fachririzki1709@gmail.com',
+    phone: '6281234567890',
+    address: 'Cipanas, Kabupaten Cianjur, Jawa Barat',
+    education: 'SMKN 1 Cianjur - Teknik Komputer dan Jaringan',
+    skills: ['Manajemen Inventori', 'FEFO & FIFO', 'SAP & TMS', 'Warehouse Inbound/Outbound', 'Quality Control'],
+    experienceSummary: 'Admin Transport Logistic & Route Planner di PT Cianjur Alam Utama (Wings Group) dan Quality Control & Inbound/Outbound Coordinator di PT Sindang Asih Makmur.',
+    standardEssays: {
+      motivation: 'Saya memiliki pengalaman langsung di bidang logistik, administrasi transportasi (SAP/TMS), pengendalian stok FEFO/FIFO, dan quality control.'
+    }
+  };
+
   if (!genAI) {
     const isScam = localScam.length > 0;
     const score = isScam ? 15 : 92;
@@ -155,8 +247,8 @@ async function evaluateJobAndGeneratePack({ jobData, profile, cvText, isEcoMode 
         : jobData.companyName.toLowerCase().includes('cika')
           ? 'Cika Surya'
           : 'Otsuka',
-      emailSubject: jobData.mandatorySubjectRule || `Lamaran Pekerjaan - ${jobData.jobTitle} - ${profile.fullName}`,
-      coverLetterBody: `Yth. Bapak/Ibu HRD ${jobData.companyName},\n\nDengan hormat,\nSaya yang bertanda tangan di bawah ini, ${profile.fullName}, bermaksud mengajukan lamaran pekerjaan untuk posisi ${jobData.jobTitle} di ${jobData.companyName}.\n\nSaya memiliki pengalaman kerja di bidang administrasi transportasi logistik (SAP/TMS) di PT Cianjur Alam Utama (Wings Group) serta Quality Control & Inbound/Outbound di PT Sindang Asih Makmur, terbiasa mengelola akurasi stok (FEFO/FIFO), dokumen pengiriman, dan standar operasional gudang.\n\nSebagai bahan pertimbangan, saya lampirkan bundel dokumen lengkap (CV, KTP, Ijazah, Transkrip, Sertifikat, dan Paklaring) dalam 1 file PDF terkompresi.\n\nHormat saya,\n${profile.fullName}\n${profile.phone}`,
+      emailSubject: jobData.mandatorySubjectRule || `Lamaran Pekerjaan - ${jobData.jobTitle} - ${safeProfile.fullName}`,
+      coverLetterBody: `Yth. Bapak/Ibu HRD ${jobData.companyName},\n\nDengan hormat,\nSaya yang bertanda tangan di bawah ini, ${safeProfile.fullName}, bermaksud mengajukan lamaran pekerjaan untuk posisi ${jobData.jobTitle} di ${jobData.companyName}.\n\nSaya memiliki pengalaman kerja di bidang administrasi transportasi logistik (SAP/TMS) di PT Cianjur Alam Utama (Wings Group) serta Quality Control & Inbound/Outbound di PT Sindang Asih Makmur, terbiasa mengelola akurasi stok (FEFO/FIFO), dokumen pengiriman, dan standar operasional gudang.\n\nSebagai bahan pertimbangan, saya lampirkan bundel dokumen lengkap (CV, KTP, Ijazah, Transkrip, Sertifikat, dan Paklaring) dalam 1 file PDF terkompresi.\n\nHormat saya,\n${safeProfile.fullName}\n${safeProfile.phone}`,
       companySummary: `${jobData.companyName} bergerak di sektor manufaktur/distribusi yang membutuhkan ketelitian alur keluar-masuk barang dan kepatuhan standar operasional.`,
       fiveKeyJobdesks: [
         'Memeriksa kesesuaian fisik barang masuk (inbound) dan keluar (outbound) terhadap Surat Jalan & sistem.',
@@ -171,27 +263,26 @@ async function evaluateJobAndGeneratePack({ jobData, profile, cvText, isEcoMode 
         { term: 'CPOB', definition: 'Cara Pembuatan Obat yang Baik — Standar ketat mutu, sanitasi, dan penyimpanan pada industri farmasi.' }
       ],
       formCheatSheet: [
-        { question: 'Nama Lengkap', suggestedAnswer: profile.fullName },
-        { question: 'Email Aktif', suggestedAnswer: profile.email },
-        { question: 'Nomor WhatsApp', suggestedAnswer: profile.phone },
-        { question: 'Domisili Saat Ini', suggestedAnswer: profile.address },
-        { question: 'Pendidikan Terakhir', suggestedAnswer: profile.education },
-        { question: 'Pengalaman Relevan', suggestedAnswer: profile.experienceSummary },
-        { question: 'Motivasi Melamar', suggestedAnswer: profile.standardEssays?.motivation || '' }
+        { question: 'Nama Lengkap', suggestedAnswer: safeProfile.fullName },
+        { question: 'Email Aktif', suggestedAnswer: safeProfile.email },
+        { question: 'Nomor WhatsApp', suggestedAnswer: safeProfile.phone },
+        { question: 'Domisili Saat Ini', suggestedAnswer: safeProfile.address },
+        { question: 'Pendidikan Terakhir', suggestedAnswer: safeProfile.education },
+        { question: 'Pengalaman Relevan', suggestedAnswer: safeProfile.experienceSummary },
+        { question: 'Motivasi Melamar', suggestedAnswer: safeProfile.standardEssays?.motivation || '' }
       ]
     };
   }
 
-  const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
   const cvContext = isEcoMode ? (cvText || '').slice(0, 1200) : (cvText || '').slice(0, 3500);
 
-  const prompt = `Anda adalah asisten rekrutmen & anti-scam pribadi untuk ${profile.fullName}.
+  const prompt = `Anda adalah asisten rekrutmen & anti-scam pribadi untuk ${safeProfile.fullName}.
 Evaluasi lowongan berikut terhadap profil kandidat dan kembalikan JSON murni:
 Profil Kandidat:
-- Nama: ${profile.fullName}
-- Pendidikan: ${profile.education}
-- Keahlian: ${(profile.skills || []).join(', ')}
-- Ringkasan Pengalaman: ${profile.experienceSummary}
+- Nama: ${safeProfile.fullName}
+- Pendidikan: ${safeProfile.education}
+- Keahlian: ${(safeProfile.skills || []).join(', ')}
+- Ringkasan Pengalaman: ${safeProfile.experienceSummary}
 - Teks CV: ${cvContext}
 
 Lowongan Target:
@@ -211,7 +302,7 @@ Kembalikan JSON persis dengan kunci:
   "scamFlags": ["alasan jika scam, [] jika aman"],
   "isScamBlocked": true/false (true jika ada biaya admin / penipuan / scamScore >= 60),
   "recommendedPresetName": "Otsuka | Novell | Cika Surya",
-  "emailSubject": "Patuhi mandatorySubjectRule 100% jika ada, atau 'Lamaran Pekerjaan - ${jobData.jobTitle} - ${profile.fullName}'",
+  "emailSubject": "Patuhi mandatorySubjectRule 100% jika ada, atau 'Lamaran Pekerjaan - ${jobData.jobTitle} - ${safeProfile.fullName}'",
   "coverLetterBody": "Surat lamaran bahasa Indonesia profesional, natural, menyebut lampiran PDF lengkap",
   "companySummary": "Profil singkat bidang industri perusahaan",
   "fiveKeyJobdesks": ["Jobdesk 1", "Jobdesk 2", "Jobdesk 3", "Jobdesk 4", "Jobdesk 5"],
@@ -221,15 +312,17 @@ Kembalikan JSON persis dengan kunci:
     {"term": "CPOB", "definition": "Arti singkat"}
   ],
   "formCheatSheet": [
-    {"question": "Nama Lengkap", "suggestedAnswer": "${profile.fullName}"},
-    {"question": "Domisili", "suggestedAnswer": "${profile.address}"},
-    {"question": "Pendidikan", "suggestedAnswer": "${profile.education}"},
+    {"question": "Nama Lengkap", "suggestedAnswer": "${safeProfile.fullName}"},
+    {"question": "Domisili", "suggestedAnswer": "${safeProfile.address}"},
+    {"question": "Pendidikan", "suggestedAnswer": "${safeProfile.education}"},
     {"question": "Ringkasan Pengalaman & Keahlian", "suggestedAnswer": "Jawaban ringkas siap tempel"}
   ]
 }`;
 
-  const result = await model.generateContent(prompt);
-  const parsed = safeJsonParse(result.response.text(), {});
+  const responseText = await generateContentWithFallback(prompt, {
+    responseMimeType: 'application/json'
+  });
+  const parsed = safeJsonParse(responseText, {});
   const mergedScamFlags = [...new Set([...localScam, ...(Array.isArray(parsed.scamFlags) ? parsed.scamFlags : [])])];
   const isScamBlocked = Boolean(parsed.isScamBlocked) || mergedScamFlags.length > 0 || (parsed.scamScore || 0) >= 60;
 
@@ -242,8 +335,8 @@ Kembalikan JSON persis dengan kunci:
     scamFlags: mergedScamFlags,
     isScamBlocked,
     recommendedPresetName: parsed.recommendedPresetName || 'Otsuka',
-    emailSubject: jobData.mandatorySubjectRule || parsed.emailSubject || `Lamaran Pekerjaan - ${jobData.jobTitle} - ${profile.fullName}`,
-    coverLetterBody: parsed.coverLetterBody || `Yth. HRD ${jobData.companyName},\n\nSaya ${profile.fullName} bermaksud melamar posisi ${jobData.jobTitle}.`,
+    emailSubject: jobData.mandatorySubjectRule || parsed.emailSubject || `Lamaran Pekerjaan - ${jobData.jobTitle} - ${safeProfile.fullName}`,
+    coverLetterBody: parsed.coverLetterBody || `Yth. HRD ${jobData.companyName},\n\nSaya ${safeProfile.fullName} bermaksud melamar posisi ${jobData.jobTitle}.`,
     companySummary: parsed.companySummary || `${jobData.companyName} beroperasi di bidang industri dan distribusi.`,
     fiveKeyJobdesks: Array.isArray(parsed.fiveKeyJobdesks) && parsed.fiveKeyJobdesks.length > 0
       ? parsed.fiveKeyJobdesks.slice(0, 5)
@@ -255,25 +348,35 @@ Kembalikan JSON persis dengan kunci:
 
 // FR-22: AI Semantic Field Mapper untuk Smart Company Website Autofill
 async function mapWebFormFields({ fields, profile, cvText }) {
+  const safeProfile = profile || {
+    fullName: 'Fachri Rizki Fadillah',
+    email: 'fachririzki1709@gmail.com',
+    phone: '6281234567890',
+    address: 'Cipanas, Kabupaten Cianjur, Jawa Barat',
+    education: 'SMKN 1 Cianjur - Teknik Komputer dan Jaringan',
+    experienceSummary: 'Admin Transport Logistic & Route Planner; Quality Control & Inbound/Outbound Coordinator',
+    standardEssays: {}
+  };
+
   if (!genAI) {
     return fields.map((f) => {
       const hint = `${f.label || ''} ${f.name || ''} ${f.placeholder || ''}`.toLowerCase();
       let value = '';
-      if (hint.includes('nama') || hint.includes('name')) value = profile.fullName;
-      else if (hint.includes('email')) value = profile.email;
-      else if (hint.includes('hp') || hint.includes('telp') || hint.includes('phone') || hint.includes('wa')) value = profile.phone;
-      else if (hint.includes('alamat') || hint.includes('address') || hint.includes('domisili')) value = profile.address;
+      if (hint.includes('nama') || hint.includes('name')) value = safeProfile.fullName;
+      else if (hint.includes('email')) value = safeProfile.email;
+      else if (hint.includes('hp') || hint.includes('telp') || hint.includes('phone') || hint.includes('wa')) value = safeProfile.phone;
+      else if (hint.includes('alamat') || hint.includes('address') || hint.includes('domisili')) value = safeProfile.address;
       else if (hint.includes('pendidikan') || hint.includes('education') || hint.includes('sekolah')) {
         if (Array.isArray(f.options) && f.options.length > 0) {
           const match = f.options.find(o => /sma|smk|slta/i.test(o));
           value = match || f.options[0];
         } else {
-          value = profile.education;
+          value = safeProfile.education;
         }
       } else if (hint.includes('pengalaman') || hint.includes('experience') || hint.includes('tentang') || hint.includes('motivasi')) {
-        value = profile.standardEssays?.motivation || profile.experienceSummary;
+        value = safeProfile.standardEssays?.motivation || safeProfile.experienceSummary;
       } else if (hint.includes('gaji') || hint.includes('salary')) {
-        value = profile.standardEssays?.salaryExpectation || 'UMK';
+        value = safeProfile.standardEssays?.salaryExpectation || 'UMK';
       }
       return {
         selector: f.selector,
@@ -284,24 +387,25 @@ async function mapWebFormFields({ fields, profile, cvText }) {
     });
   }
 
-  const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
   const prompt = `Petakan array field formulir website karier berikut ke data kandidat Fachri Rizki Fadillah.
 Jika field bertipe select/radio dengan array "options", pilih nilai opsi yang paling mendekati (misal SMKN 1 Cianjur -> "SMA / SMK Sederajat").
 Data Kandidat: ${JSON.stringify({
-    fullName: profile.fullName,
-    email: profile.email,
-    phone: profile.phone,
-    address: profile.address,
-    education: profile.education,
-    experienceSummary: profile.experienceSummary,
-    essays: profile.standardEssays,
+    fullName: safeProfile.fullName,
+    email: safeProfile.email,
+    phone: safeProfile.phone,
+    address: safeProfile.address,
+    education: safeProfile.education,
+    experienceSummary: safeProfile.experienceSummary,
+    essays: safeProfile.standardEssays,
     cvSnippet: (cvText || '').slice(0, 1500)
   })}
 Fields DOM: ${JSON.stringify(fields)}
 Kembalikan JSON array murni: [{"selector": "...", "fieldKey": "...", "labelHint": "...", "value": "..."}]`;
 
-  const result = await model.generateContent(prompt);
-  const mapped = safeJsonParse(result.response.text(), []);
+  const responseText = await generateContentWithFallback(prompt, {
+    responseMimeType: 'application/json'
+  });
+  const mapped = safeJsonParse(responseText, []);
   return Array.isArray(mapped) ? mapped : [];
 }
 
@@ -317,10 +421,11 @@ async function generateInterviewQuestions({ companyName, jobTitle }) {
     ];
   }
 
-  const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
   const prompt = `Bertindaklah sebagai HRD ${companyName}. Buat 5 pertanyaan wawancara kerja paling relevan untuk posisi ${jobTitle} bagi kandidat berpengalaman Logistik/Gudang/QC. Kembalikan JSON array string murni: ["q1","q2","q3","q4","q5"].`;
-  const result = await model.generateContent(prompt);
-  const qs = safeJsonParse(result.response.text(), []);
+  const responseText = await generateContentWithFallback(prompt, {
+    responseMimeType: 'application/json'
+  });
+  const qs = safeJsonParse(responseText, []);
   return Array.isArray(qs) && qs.length > 0 ? qs.slice(0, 5) : ['Ceritakan pengalaman kerja logistik/gudang Anda.'];
 }
 
@@ -334,14 +439,15 @@ async function evaluateInterviewAnswer({ companyName, jobTitle, questionText, us
     };
   }
 
-  const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
   const prompt = `Nilai jawaban kandidat melamar posisi ${jobTitle} di ${companyName}.
 Pertanyaan HRD: "${questionText}"
 Jawaban Kandidat: "${userAnswer}"
 Kembalikan JSON murni: {"score": 0-100, "aiFeedback": "Saran perbaikan konkret 2 kalimat"}`;
 
-  const result = await model.generateContent(prompt);
-  const parsed = safeJsonParse(result.response.text(), { score: 82, aiFeedback: 'Jawaban cukup baik, pertahankan struktur STAR.' });
+  const responseText = await generateContentWithFallback(prompt, {
+    responseMimeType: 'application/json'
+  });
+  const parsed = safeJsonParse(responseText, { score: 82, aiFeedback: 'Jawaban cukup baik, pertahankan struktur STAR.' });
   return {
     score: Math.min(100, Math.max(0, Number(parsed.score) || 80)),
     aiFeedback: parsed.aiFeedback || 'Jawaban baik dan relevan.'
@@ -421,6 +527,8 @@ function buildProactiveRobotSuggestions({ drafts = [], expenses = [] }) {
 
 module.exports = {
   TARGET_REGIONS,
+  ACTIVE_GEMINI_MODELS,
+  generateContentWithFallback,
   normalizeRegion,
   getDefaultRegionCoords,
   parseJobPosterOrText,

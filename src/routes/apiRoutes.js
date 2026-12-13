@@ -131,29 +131,53 @@ router.post('/auth/logout-all', requireOwnerAuth, async (req, res) => {
 // ============================================================================
 router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'), async (req, res) => {
   try {
+    const rawText = (req.body.rawText || '').trim();
+    const sourceUrl = (req.body.sourceUrl || '').trim();
+
+    if (!req.file && !rawText && !sourceUrl) {
+      return res.status(400).json({
+        success: false,
+        message: 'Pilih gambar poster loker, tempel teks informasi lowongan, atau masukkan URL terlebih dahulu.'
+      });
+    }
+
     const io = req.app.get('io');
-    const profile = await CandidateProfile.findOne({});
+    const profile = await CandidateProfile.findOne({}) || {
+      fullName: 'Fachri Rizki Fadillah',
+      email: process.env.OWNER_EMAIL || 'fachririzki1709@gmail.com',
+      phone: process.env.MY_WA_NUMBER || '6281234567890',
+      address: 'Cipanas, Kabupaten Cianjur, Jawa Barat',
+      education: 'SMKN 1 Cianjur - Teknik Komputer dan Jaringan',
+      skills: ['Manajemen Inventori', 'FEFO & FIFO', 'SAP & TMS', 'Warehouse Inbound/Outbound', 'Quality Control'],
+      experienceSummary: 'Admin Transport Logistic & Route Planner; Quality Control & Inbound/Outbound Coordinator',
+      activeOrigin: { mode: 'saved_home', lat: -6.7335, lng: 107.0414, label: 'Cipanas, Cianjur' },
+      isEcoMode: false
+    };
+
     const cvDoc = await DocumentAsset.findOne({ docType: 'CV' }).sort({ createdAt: -1 });
     const cvText = cvDoc ? cvDoc.extractedText : profile.experienceSummary;
 
-    // 1. Ekstrak poster/teks via Gemini 1.5 Flash Vision OCR
+    // 1. Ekstrak poster/teks via Gemini Flash Vision OCR
     const parsedJob = await parseJobPosterOrText({
       imageBuffer: req.file ? req.file.buffer : null,
       mimeType: req.file ? req.file.mimetype : null,
-      rawText: req.body.rawText || '',
-      sourceUrl: req.body.sourceUrl || ''
+      rawText,
+      sourceUrl
     });
+
+    const safeCompanyName = parsedJob.companyName || 'Perusahaan Tanpa Nama';
+    const safeJobTitle = parsedJob.jobTitle || 'Staff Gudang / Logistik';
 
     // Cek apakah perusahaan masuk daftar Blacklist (FR-11)
     const existingBlacklist = await BlacklistCompany.findOne({
-      companyName: new RegExp(`^${parsedJob.companyName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+      companyName: new RegExp(`^${safeCompanyName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
     });
 
     // Cek anti-duplikasi 30 hari terakhir (FR-06)
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const existingJob = await JobListing.findOne({
-      companyName: new RegExp(`^${parsedJob.companyName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
-      jobTitle: new RegExp(`^${parsedJob.jobTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
+      companyName: new RegExp(`^${safeCompanyName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
+      jobTitle: new RegExp(`^${safeJobTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
       createdAt: { $gte: thirtyDaysAgo }
     });
 
@@ -162,7 +186,7 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
       jobData: parsedJob,
       profile,
       cvText,
-      isEcoMode: profile.isEcoMode
+      isEcoMode: Boolean(profile.isEcoMode)
     });
 
     if (existingBlacklist) {
@@ -174,7 +198,7 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
     // Jika terdeteksi scam baru, simpan otomatis ke BlacklistCompany (FR-11)
     if (aiPack.isScamBlocked && !existingBlacklist) {
       await BlacklistCompany.create({
-        companyName: parsedJob.companyName,
+        companyName: safeCompanyName,
         contactEmailOrPhone: parsedJob.targetEmail || parsedJob.applicationUrl,
         reason: aiPack.scamFlags.join('; ') || 'Terdeteksi indikasi penipuan rekrutmen',
         scamScore: aiPack.scamScore
@@ -185,6 +209,8 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
 
     const job = await JobListing.create({
       ...parsedJob,
+      companyName: safeCompanyName,
+      jobTitle: safeJobTitle,
       destinationCoordinates: destCoords,
       matchScore: aiPack.matchScore,
       matchReason: aiPack.matchReason,
@@ -201,7 +227,7 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
       presetName: new RegExp(aiPack.recommendedPresetName, 'i')
     }) || await DocumentBundlePreset.findOne({});
 
-    // Status otomatis 'Draf' jika skor > 75 & aman; 'Ghosted' (arsip) jika skor <= 75 (FR-07)
+    // Status otomatis 'Draf' jika skor > 75 & aman; 'Baru' jika skor <= 75 (FR-07)
     const initialStatus = (!aiPack.isScamBlocked && aiPack.matchScore > 75) ? 'Draf' : 'Baru';
 
     const draft = await ApplicationDraft.create({
@@ -495,7 +521,15 @@ router.get('/presets/:id/download', requireOwnerAuth, async (req, res) => {
 router.post('/autofill/map', requireOwnerAuth, async (req, res) => {
   try {
     const { domain, fields } = req.body;
-    const profile = await CandidateProfile.findOne({});
+    const profile = await CandidateProfile.findOne({}) || {
+      fullName: 'Fachri Rizki Fadillah',
+      email: process.env.OWNER_EMAIL || 'fachririzki1709@gmail.com',
+      phone: process.env.MY_WA_NUMBER || '6281234567890',
+      address: 'Cipanas, Kabupaten Cianjur, Jawa Barat',
+      education: 'SMKN 1 Cianjur - Teknik Komputer dan Jaringan',
+      experienceSummary: 'Admin Transport Logistic & Route Planner; Quality Control & Inbound/Outbound Coordinator',
+      standardEssays: {}
+    };
     const cvDoc = await DocumentAsset.findOne({ docType: 'CV' }).sort({ createdAt: -1 });
     const cvText = cvDoc ? cvDoc.extractedText : profile.experienceSummary;
 
@@ -619,6 +653,146 @@ router.post('/portals', requireOwnerAuth, async (req, res) => {
   }
 });
 
+// FR-14: Sinkronisasi / Tarik Loker dari Portal Terdaftar
+router.post('/portals/sync', requireOwnerAuth, async (req, res) => {
+  try {
+    const portalId = req.body.portalId || null;
+    const query = portalId ? { _id: portalId } : {};
+    const portals = await JobPortal.find(query).limit(5);
+
+    if (portals.length === 0) {
+      return res.status(404).json({ success: false, message: 'Belum ada portal loker yang terdaftar.' });
+    }
+
+    const profile = await CandidateProfile.findOne({});
+    const cvDoc = await DocumentAsset.findOne({ docType: 'CV' }).sort({ createdAt: -1 });
+    const cvText = cvDoc ? cvDoc.extractedText : (profile?.experienceSummary || '');
+    const results = [];
+
+    for (const portal of portals) {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 9000);
+        const response = await fetch(portal.url, {
+          signal: controller.signal,
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8'
+          }
+        });
+        clearTimeout(timeout);
+
+        if (!response.ok) {
+          results.push({ portal: portal.name, status: 'blocked_or_error', code: response.status });
+          continue;
+        }
+
+        const html = await response.text();
+        const strippedText = html
+          .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+          .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+          .replace(/<[^>]+>/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 6000);
+
+        if (strippedText.length < 150) {
+          results.push({ portal: portal.name, status: 'empty_content' });
+          continue;
+        }
+
+        const parsedJob = await parseJobPosterOrText({
+          rawText: `Sumber Portal: ${portal.name} (${portal.regionTag})\n${strippedText}`,
+          sourceUrl: portal.url
+        });
+
+        const aiPack = await evaluateJobAndGeneratePack({
+          jobData: parsedJob,
+          profile,
+          cvText,
+          isEcoMode: Boolean(profile?.isEcoMode)
+        });
+
+        const existingJob = await JobListing.findOne({
+          companyName: parsedJob.companyName,
+          jobTitle: parsedJob.jobTitle
+        });
+
+        if (!existingJob && parsedJob.companyName && parsedJob.companyName !== 'Perusahaan Tanpa Nama') {
+          const destCoords = getDefaultRegionCoords(parsedJob.region);
+          const job = await JobListing.create({
+            ...parsedJob,
+            destinationCoordinates: destCoords,
+            matchScore: aiPack.matchScore,
+            matchReason: aiPack.matchReason,
+            matchedSkills: aiPack.matchedSkills,
+            missingSkills: aiPack.missingSkills,
+            scamScore: aiPack.scamScore,
+            scamFlags: aiPack.scamFlags,
+            isScamBlocked: aiPack.isScamBlocked,
+            recommendedPresetName: aiPack.recommendedPresetName
+          });
+
+          const preset = await DocumentBundlePreset.findOne({
+            presetName: new RegExp(aiPack.recommendedPresetName, 'i')
+          }) || await DocumentBundlePreset.findOne({});
+
+          const draft = await ApplicationDraft.create({
+            jobId: job._id,
+            presetId: preset ? preset._id : null,
+            emailSubject: aiPack.emailSubject,
+            coverLetterBody: aiPack.coverLetterBody,
+            formCheatSheet: aiPack.formCheatSheet,
+            status: (!aiPack.isScamBlocked && aiPack.matchScore > 75) ? 'Draf' : 'Baru'
+          });
+
+          await JobdeskLearning.create({
+            draftId: draft._id,
+            companySummary: aiPack.companySummary,
+            fiveKeyJobdesks: aiPack.fiveKeyJobdesks,
+            technicalGlossary: aiPack.technicalGlossary,
+            isUnderstood: false
+          });
+
+          if (profile?.activeOrigin) {
+            await computeAndSaveExpense({
+              draftId: draft._id,
+              activeOrigin: profile.activeOrigin,
+              destinationCoords: destCoords,
+              destinationLabel: `${job.companyName} (${job.region})`
+            });
+          }
+
+          results.push({ portal: portal.name, status: 'imported', jobTitle: job.jobTitle, companyName: job.companyName });
+        } else {
+          results.push({ portal: portal.name, status: 'no_new_jobs' });
+        }
+      } catch (portalErr) {
+        results.push({ portal: portal.name, status: 'failed', message: portalErr.message });
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: 'Sinkronisasi portal selesai.',
+      results
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Hapus Portal Kustom
+router.delete('/portals/:id', requireOwnerAuth, async (req, res) => {
+  try {
+    await JobPortal.findByIdAndDelete(req.params.id);
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // FR-18: Simulasi Interview HRD AI
 router.post('/interview/start', requireOwnerAuth, async (req, res) => {
   try {
@@ -703,6 +877,22 @@ router.get('/sync/state', requireOwnerAuth, async (req, res) => {
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
+});
+
+// Penangan error Multer & JSON API agar selalu mengembalikan respon JSON rapi
+router.use((err, req, res, next) => {
+  if (err instanceof multer.MulterError) {
+    return res.status(400).json({
+      success: false,
+      message: err.code === 'LIMIT_FILE_SIZE'
+        ? 'Ukuran gambar poster atau PDF melebihi batas maksimal 15 MB.'
+        : `Gagal mengunggah file: ${err.message}`
+    });
+  }
+  if (err) {
+    return res.status(500).json({ success: false, message: err.message || 'Terjadi kesalahan pada server API.' });
+  }
+  return next();
 });
 
 module.exports = router;
