@@ -32,10 +32,16 @@ function getGridFSBucket() {
 // Seed kredensial tunggal pemilik, profil Fachri Rizki Fadillah, portal bawaan, & preset perusahaan
 async function seedInitialData() {
   const ownerEmail = (process.env.OWNER_EMAIL || 'fachririzki1709@gmail.com').toLowerCase().trim();
+  const ownerPasswordPlain = (process.env.OWNER_PASSWORD || '').trim();
+  const ownerPasswordHashEnv = (process.env.OWNER_PASSWORD_HASH || '').trim();
+
   const existingOwner = await OwnerAuth.findOne({ email: ownerEmail });
 
   if (!existingOwner) {
-    const passwordHash = process.env.OWNER_PASSWORD_HASH || bcrypt.hashSync('JobberFachri2026!', 12);
+    const passwordHash = ownerPasswordPlain
+      ? bcrypt.hashSync(ownerPasswordPlain, 12)
+      : (ownerPasswordHashEnv || bcrypt.hashSync('JobberFachri2026!', 12));
+
     await OwnerAuth.create({
       email: ownerEmail,
       passwordHash,
@@ -44,6 +50,24 @@ async function seedInitialData() {
       refreshTokens: []
     });
     console.log(`[Seed] Akun OwnerAuth diinisialisasi untuk ${ownerEmail}`);
+  } else {
+    // Sinkronkan otomatis jika OWNER_PASSWORD / OWNER_PASSWORD_HASH diubah di Render atau .env
+    let needsUpdate = false;
+
+    if (ownerPasswordPlain && !bcrypt.compareSync(ownerPasswordPlain, existingOwner.passwordHash)) {
+      existingOwner.passwordHash = bcrypt.hashSync(ownerPasswordPlain, 12);
+      needsUpdate = true;
+    } else if (!ownerPasswordPlain && ownerPasswordHashEnv && existingOwner.passwordHash !== ownerPasswordHashEnv) {
+      existingOwner.passwordHash = ownerPasswordHashEnv;
+      needsUpdate = true;
+    }
+
+    if (needsUpdate || (existingOwner.lockUntil && existingOwner.lockUntil <= new Date())) {
+      existingOwner.failedAttempts = 0;
+      existingOwner.lockUntil = null;
+      await existingOwner.save();
+      console.log(`[Seed] Kredensial & status kunci OwnerAuth diperbarui untuk ${ownerEmail}`);
+    }
   }
 
   const existingProfile = await CandidateProfile.findOne({ email: ownerEmail });

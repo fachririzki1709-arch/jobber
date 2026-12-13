@@ -18,38 +18,58 @@ const { loginRateLimiter, requireOwnerAuth } = require('../middlewares/authGuard
 const { getDailyEmailQuotaStats } = require('../services/mailerQueueService');
 const { buildProactiveRobotSuggestions } = require('../services/geminiService');
 
+function wantsJsonResponse(req) {
+  const accept = req.headers.accept || '';
+  return req.xhr || req.is('application/json') || (accept.includes('application/json') && !accept.includes('text/html'));
+}
+
 // GET /login — Halaman Glassmorphism Login (FR-24 & Video 1)
 router.get('/login', (req, res) => {
   if (req.session && req.session.ownerAuthenticated) {
     return res.redirect('/dashboard');
   }
+  const defaultEmail = process.env.OWNER_EMAIL || 'fachririzki1709@gmail.com';
   return res.render('login', {
-    ownerEmailHint: process.env.OWNER_EMAIL || 'fachririzki1709@gmail.com'
+    ownerEmailHint: defaultEmail,
+    email: req.query.email || defaultEmail,
+    error: req.query.error || null
   });
 });
 
 // POST /login — Verifikasi Kredensial Pemilik + Brute-Force Lockout (FR-24)
 router.post('/login', loginRateLimiter, async (req, res) => {
-  try {
-    const email = (req.body.email || '').toLowerCase().trim();
-    const password = req.body.password || '';
-    const rememberMe = req.body.rememberMe === true || req.body.rememberMe === 'true' || req.body.rememberMe === 'on';
+  const defaultEmail = process.env.OWNER_EMAIL || 'fachririzki1709@gmail.com';
+  const email = (req.body.email || req.body.username || '').toLowerCase().trim();
+  const password = req.body.password || '';
+  const rememberMe =
+    req.body.rememberMe === true ||
+    req.body.rememberMe === 'true' ||
+    req.body.rememberMe === 'on' ||
+    req.body.remember === true ||
+    req.body.remember === 'true' ||
+    req.body.remember === 'on';
 
+  const sendError = (statusCode, message) => {
+    if (wantsJsonResponse(req)) {
+      return res.status(statusCode).json({ success: false, message });
+    }
+    return res.status(statusCode).render('login', {
+      ownerEmailHint: defaultEmail,
+      email: email || defaultEmail,
+      error: message
+    });
+  };
+
+  try {
     const owner = await OwnerAuth.findOne({ email });
     if (!owner) {
-      return res.status(401).json({
-        success: false,
-        message: 'Akses ditolak. Email tidak terdaftar sebagai pemilik sah.'
-      });
+      return sendError(401, 'Akses ditolak. Email tidak terdaftar sebagai pemilik sah.');
     }
 
     // Cek apakah akun sedang terkunci sementara akibat 5x gagal
     if (owner.lockUntil && owner.lockUntil > new Date()) {
       const remainingMin = Math.ceil((owner.lockUntil - new Date()) / 60000);
-      return res.status(429).json({
-        success: false,
-        message: `Akun terkunci sementara karena 5x gagal login. Coba lagi dalam ${remainingMin} menit.`
-      });
+      return sendError(429, `Akun terkunci sementara karena 5x gagal login. Coba lagi dalam ${remainingMin} menit.`);
     }
 
     const isMatch = await bcrypt.compare(password, owner.passwordHash);
@@ -61,12 +81,10 @@ router.post('/login', loginRateLimiter, async (req, res) => {
       await owner.save();
 
       const sisa = Math.max(0, 5 - owner.failedAttempts);
-      return res.status(401).json({
-        success: false,
-        message: sisa > 0
-          ? `Kata sandi salah. Sisa percobaan: ${sisa}x.`
-          : 'Batas 5x percobaan terlampaui. Akun dikunci selama 15 menit.'
-      });
+      const errMsg = sisa > 0
+        ? `Kata sandi salah. Sisa percobaan: ${sisa}x.`
+        : 'Batas 5x percobaan terlampaui. Akun dikunci selama 15 menit.';
+      return sendError(401, errMsg);
     }
 
     // Reset lockout & simpan sesi
@@ -78,16 +96,21 @@ router.post('/login', loginRateLimiter, async (req, res) => {
     req.session.ownerAuthenticated = true;
     req.session.ownerEmail = owner.email;
     if (rememberMe) {
-      req.session.cookie.maxAge = 7 * 24 * 60 * 60 * 1000; // Remember Me 7 Hari
+      req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000; // Remember Me 30 Hari
     }
 
-    return res.json({
-      success: true,
-      message: 'Autentikasi berhasil. Membuka workspace Jobber...',
-      redirectTo: '/dashboard'
+    return req.session.save(() => {
+      if (wantsJsonResponse(req)) {
+        return res.json({
+          success: true,
+          message: 'Autentikasi berhasil. Membuka workspace Jobber...',
+          redirectTo: '/dashboard'
+        });
+      }
+      return res.redirect('/dashboard');
     });
   } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
+    return sendError(500, err.message || 'Terjadi kesalahan saat memverifikasi akun.');
   }
 });
 
@@ -95,7 +118,10 @@ router.post('/login', loginRateLimiter, async (req, res) => {
 router.post('/logout', (req, res) => {
   req.session.destroy(() => {
     res.clearCookie('jobber.sid');
-    return res.json({ success: true, redirectTo: '/login' });
+    if (wantsJsonResponse(req)) {
+      return res.json({ success: true, redirectTo: '/login' });
+    }
+    return res.redirect('/login');
   });
 });
 
