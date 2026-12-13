@@ -46,7 +46,6 @@ const {
 
 const { computeAndSaveExpense } = require('../services/commuteService');
 const { getDailyEmailQuotaStats, dispatchSingleDraftEmail } = require('../services/mailerQueueService');
-
 const { sendHighMatchAlerts } = require('../services/notificationService');
 const {
   runPortalAutoScan,
@@ -55,6 +54,14 @@ const {
 } = require('../services/cronService');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
+// Endpoint Health-Check ringan untuk mencegah Render Free Tier tidur (spin-down)
+router.get('/health', (req, res) => {
+  return res.status(200).json({
+    status: 'alive',
+    app: 'Jobber',
+    timestamp: new Date().toISOString()
+  });
+});
 
 // ============================================================================
 // 1. AUTH ENDPOINTS (FR-24: Mobile App & Smart Bookmarklet JWT Auth)
@@ -300,7 +307,7 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
 });
 
 // ============================================================================
-// 3. LEARNING GATE, KIRIM EMAIL ANTREAN, FORM SUBMIT & SIMPAN (FR-05, 06, 10, 16)
+// 3. LEARNING GATE, KIRIM EMAIL LANGSUNG / ANTREAN, FORM SUBMIT (FR-05, 06, 10, 16)
 // ============================================================================
 router.post('/drafts/:id/learning-ack', requireOwnerAuth, async (req, res) => {
   try {
@@ -423,7 +430,6 @@ router.post('/drafts/:id/send-email', requireOwnerAuth, async (req, res) => {
   }
 });
 
-
 // Tandai sudah dikirim manual lewat aplikasi Gmail HP / perangkat lain
 router.post('/drafts/:id/mark-email-sent', requireOwnerAuth, async (req, res) => {
   try {
@@ -447,7 +453,6 @@ router.post('/drafts/:id/mark-email-sent', requireOwnerAuth, async (req, res) =>
     return res.status(500).json({ success: false, message: err.message });
   }
 });
-
 
 // FR-16 & FR-22: Tandai Sudah Submit Form atau Website Perusahaan
 router.post('/drafts/:id/mark-submitted', requireOwnerAuth, async (req, res) => {
@@ -768,7 +773,6 @@ router.delete('/portals/:id', requireOwnerAuth, async (req, res) => {
     return res.status(500).json({ success: false, message: err.message });
   }
 });
-
 
 // FR-18: Simulasi Interview HRD AI
 router.post('/interview/start', requireOwnerAuth, async (req, res) => {
