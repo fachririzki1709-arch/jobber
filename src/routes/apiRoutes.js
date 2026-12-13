@@ -47,7 +47,7 @@ const {
 const { computeAndSaveExpense } = require('../services/commuteService');
 const { getDailyEmailQuotaStats, dispatchSingleDraftEmail } = require('../services/mailerQueueService');
 
-onst { sendHighMatchAlerts } = require('../services/notificationService');
+const { sendHighMatchAlerts } = require('../services/notificationService');
 const {
   runPortalAutoScan,
   getPortalScanConfig,
