@@ -328,8 +328,13 @@ router.post('/drafts/:id/send-email', requireOwnerAuth, async (req, res) => {
     if (job.isScamBlocked) {
       return res.status(403).json({ success: false, message: 'DIBLOKIR ANTI-SCAM: Lowongan mengandung indikasi penipuan.' });
     }
-    if (job.matchScore <= 75) {
-      return res.status(400).json({ success: false, message: `Skor kecocokan (${job.matchScore}%) di bawah ambang batas minimal > 75%.` });
+
+    const forceOverride = Boolean(req.body.forceOverride);
+    if (job.matchScore <= 75 && !forceOverride) {
+      return res.status(400).json({
+        success: false,
+        message: `Skor kecocokan (${job.matchScore}%) di bawah ambang batas minimal > 75%. Centang opsi Override untuk tetap mengirim.`
+      });
     }
 
     const learning = await JobdeskLearning.findOne({ draftId: draft._id });
@@ -350,6 +355,14 @@ router.post('/drafts/:id/send-email', requireOwnerAuth, async (req, res) => {
         success: false,
         message: `Proteksi Anti-Duplikasi: Anda sudah melamar ke ${job.companyName} dalam 30 hari terakhir.`
       });
+    }
+
+    if (req.body.targetEmail !== undefined) {
+      job.targetEmail = req.body.targetEmail.trim();
+      await job.save();
+    }
+    if (!job.targetEmail) {
+      return res.status(400).json({ success: false, message: 'Alamat email HRD tujuan masih kosong. Isi email HRD terlebih dahulu.' });
     }
 
     if (req.body.emailSubject) draft.emailSubject = req.body.emailSubject;
@@ -378,6 +391,31 @@ router.post('/drafts/:id/send-email', requireOwnerAuth, async (req, res) => {
     return res.status(500).json({ success: false, message: err.message });
   }
 });
+
+// Tandai sudah dikirim manual lewat aplikasi Gmail HP / perangkat lain
+router.post('/drafts/:id/mark-email-sent', requireOwnerAuth, async (req, res) => {
+  try {
+    const now = new Date();
+    const followUpDueAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const updates = {
+      status: 'Terkirim',
+      sentAt: now,
+      followUpDueAt
+    };
+    if (req.body.emailSubject) updates.emailSubject = req.body.emailSubject;
+    if (req.body.coverLetterBody) updates.coverLetterBody = req.body.coverLetterBody;
+
+    const draft = await ApplicationDraft.findByIdAndUpdate(req.params.id, updates, { new: true });
+    const io = req.app.get('io');
+    if (io && draft) {
+      io.to('owner_room').emit('sync:draft_updated', { draftId: String(draft._id), status: 'Terkirim' });
+    }
+    return res.json({ success: true, draft });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 
 // FR-16 & FR-22: Tandai Sudah Submit Form atau Website Perusahaan
 router.post('/drafts/:id/mark-submitted', requireOwnerAuth, async (req, res) => {

@@ -949,5 +949,356 @@
   <%- include('partials/robot-assistant') %>
   <script src="/public/js/app.js"></script>
   <script src="/public/js/motion-engine.js"></script>
+  <!-- Data Sinkronisasi Eksekusi Lamaran (FR-07, FR-10, FR-16) -->
+<script id="jobberExecutionData" type="application/json">
+  <%- JSON.stringify({
+    drafts: typeof drafts !== 'undefined' ? drafts : [],
+    learnings: typeof learnings !== 'undefined' ? learnings : [],
+    expenses: typeof expenses !== 'undefined' ? expenses : [],
+    presets: typeof presets !== 'undefined' ? presets : []
+  }).replace(/</g, '\\u003c') %>
+</script>
+
+<!-- Modal Eksekusi Lamaran Lengkap -->
+<div id="jobExecutionModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl shadow-2xl border border-indigo-100 p-5 sm:p-6 space-y-4">
+    <!-- Header -->
+    <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+      <div>
+        <div class="flex flex-wrap items-center gap-2 mb-1">
+          <span id="execBadgeScore" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700">0% Cocok</span>
+          <span id="execBadgeStatus" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">Baru</span>
+          <span id="execBadgeDistance" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700">0 km</span>
+        </div>
+        <h3 id="execJobTitle" class="text-lg font-extrabold text-slate-900 leading-snug">Posisi Lowongan</h3>
+        <p id="execCompanyName" class="text-sm font-medium text-indigo-600">Nama Perusahaan</p>
+      </div>
+      <button type="button" onclick="closeJobExecutionModal()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Peringatan Override Skor <= 75% -->
+    <div id="execOverrideBox" class="hidden p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-2">
+      <p class="font-semibold">Skor kecocokan berada di bawah ambang otomatis 75% (FR-07). Aktifkan izin manual di bawah untuk tetap mengeksekusi lamaran ini:</p>
+      <label class="flex items-center gap-2 font-bold cursor-pointer">
+        <input type="checkbox" id="execForceOverride" class="w-4 h-4 rounded text-indigo-600">
+        <span>Izinkan & tetap eksekusi lamaran ini secara manual</span>
+      </label>
+    </div>
+
+    <!-- 5 Jobdesk Learning Gate (FR-10) -->
+    <div class="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-100 space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-800">1. Wajib Pahami 5 Jobdesk Utama (FR-10)</span>
+        <span id="execLearningStatus" class="text-[11px] font-bold text-rose-600">Belum Dicentang</span>
+      </div>
+      <ul id="execJobdeskList" class="list-disc pl-5 text-xs text-slate-700 space-y-1"></ul>
+      <label class="flex items-center gap-2 pt-1 text-xs font-bold text-indigo-900 cursor-pointer">
+        <input type="checkbox" id="execLearningAck" class="w-4 h-4 rounded text-indigo-600">
+        <span>Saya Paham jobdesk & siap mengikuti standar kerja posisi ini</span>
+      </label>
+    </div>
+
+    <!-- Target Email / Link & Preset PDF -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">2. Email HRD Tujuan</label>
+        <input type="email" id="execTargetEmail" placeholder="hrd@perusahaan.co.id" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:border-indigo-500 outline-none">
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">3. Bundel Berkas PDF (FR-03)</label>
+        <div class="flex gap-1.5">
+          <select id="execPresetSelect" class="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white outline-none"></select>
+          <a id="execDownloadPdfBtn" href="#" target="_blank" class="px-3 py-2 rounded-xl bg-slate-800 text-white text-xs font-semibold hover:bg-slate-700 shrink-0">Unduh PDF</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Subjek & Surat Lamaran -->
+    <div class="space-y-2.5">
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <label class="text-xs font-bold text-slate-700">4. Subjek Lamaran</label>
+          <button type="button" onclick="copyExecField('execSubjectInput')" class="text-[11px] font-semibold text-indigo-600 hover:underline">Salin Subjek</button>
+        </div>
+        <input type="text" id="execSubjectInput" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:border-indigo-500 outline-none">
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <label class="text-xs font-bold text-slate-700">5. Isi Surat Lamaran (Cover Letter)</label>
+          <button type="button" onclick="copyExecField('execBodyInput')" class="text-[11px] font-semibold text-indigo-600 hover:underline">Salin Surat</button>
+        </div>
+        <textarea id="execBodyInput" rows="6" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:border-indigo-500 outline-none leading-relaxed"></textarea>
+      </div>
+    </div>
+
+    <!-- Bar Tombol Eksekusi -->
+    <div class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row flex-wrap gap-2">
+      <button type="button" id="execBtnSendQueue" onclick="submitQueueEmail()" class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
+        Kirim Email Otomatis (Antrean)
+      </button>
+      <button type="button" id="execBtnOpenGmail" onclick="openGmailDirect()" class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+        Buka & Kirim via Gmail HP
+      </button>
+      <a id="execBtnExternalUrl" href="#" target="_blank" class="hidden py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold text-center">
+        Buka Web / Form Karir
+      </a>
+      <button type="button" onclick="markDraftAppliedManual()" class="py-2.5 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">
+        Tandai Sudah Lamar
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const rawEl = document.getElementById('jobberExecutionData');
+    if (!rawEl) return;
+
+    let store = { drafts: [], learnings: [], expenses: [], presets: [] };
+    try {
+      store = JSON.parse(rawEl.textContent || '{}');
+    } catch (e) {
+      console.error('Gagal membaca data eksekusi:', e);
+    }
+
+    let currentDraft = null;
+
+    window.openJobExecutionModal = function (draftId) {
+      const draft = store.drafts.find(d => String(d._id) === String(draftId));
+      if (!draft || !draft.jobId) return;
+      currentDraft = draft;
+
+      const job = draft.jobId;
+      const learning = store.learnings.find(l => String(l.draftId) === String(draft._id));
+      const expense = store.expenses.find(e => String(e.draftId) === String(draft._id));
+
+      document.getElementById('execJobTitle').textContent = job.jobTitle || 'Lowongan Kerja';
+      document.getElementById('execCompanyName').textContent = `${job.companyName} • ${job.rawLocation || job.region || ''}`;
+      document.getElementById('execBadgeScore').textContent = `${job.matchScore || 0}% Cocok`;
+      document.getElementById('execBadgeStatus').textContent = draft.status || 'Baru';
+      document.getElementById('execBadgeDistance').textContent = expense
+        ? `${expense.distanceKm} km (Rp ${Number(expense.estimatedRoundTripCost || 0).toLocaleString('id-ID')} PP)`
+        : (job.region || 'Lokasi');
+
+      // Tampilkan opsi Override jika skor <= 75%
+      const overrideBox = document.getElementById('execOverrideBox');
+      const overrideCheck = document.getElementById('execForceOverride');
+      if ((job.matchScore || 0) <= 75) {
+        overrideBox.classList.remove('hidden');
+        overrideCheck.checked = true;
+      } else {
+        overrideBox.classList.add('hidden');
+        overrideCheck.checked = true;
+      }
+
+      // Isi 5 Jobdesk Learning Gate
+      const jobdeskList = document.getElementById('execJobdeskList');
+      const jobdesks = (learning && Array.isArray(learning.fiveKeyJobdesks) && learning.fiveKeyJobdesks.length > 0)
+        ? learning.fiveKeyJobdesks
+        : [
+            'Memahami SOP operasional & target kerja harian posisi terkait.',
+            'Menjaga ketelitian pencatatan data, laporan, serta administrasi.',
+            'Berkoordinasi aktif dengan tim lapangan maupun supervisi.',
+            'Mematuhi aturan keselamatan kerja (K3) dan disiplin shift.',
+            'Menjaga integritas dan kualitas layanan perusahaan.'
+          ];
+      jobdeskList.innerHTML = jobdesks.map(item => `<li>${item}</li>`).join('');
+
+      const ackCheck = document.getElementById('execLearningAck');
+      const ackLabel = document.getElementById('execLearningStatus');
+      ackCheck.checked = Boolean(learning && learning.isUnderstood);
+      ackLabel.textContent = ackCheck.checked ? 'Sudah Dipahami' : 'Wajib Dicentang';
+      ackLabel.className = ackCheck.checked ? 'text-[11px] font-bold text-emerald-600' : 'text-[11px] font-bold text-rose-600';
+
+      ackCheck.onchange = async function () {
+        ackLabel.textContent = ackCheck.checked ? 'Menyimpan...' : 'Wajib Dicentang';
+        try {
+          await fetch(`/api/v1/drafts/${draft._id}/learning-ack`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ isUnderstood: ackCheck.checked })
+          });
+          if (learning) learning.isUnderstood = ackCheck.checked;
+          ackLabel.textContent = ackCheck.checked ? 'Sudah Dipahami' : 'Wajib Dicentang';
+          ackLabel.className = ackCheck.checked ? 'text-[11px] font-bold text-emerald-600' : 'text-[11px] font-bold text-rose-600';
+        } catch (err) {
+          alert('Gagal memperbarui status Learning Gate: ' + err.message);
+        }
+      };
+
+      // Isi Preset PDF
+      const presetSelect = document.getElementById('execPresetSelect');
+      const downloadBtn = document.getElementById('execDownloadPdfBtn');
+      if (store.presets.length > 0) {
+        presetSelect.innerHTML = store.presets.map(p =>
+          `<option value="${p._id}" ${draft.presetId && String(draft.presetId._id || draft.presetId) === String(p._id) ? 'selected' : ''}>${p.presetName}</option>`
+        ).join('');
+        const updatePdfHref = () => {
+          downloadBtn.href = `/api/v1/presets/${presetSelect.value}/download`;
+        };
+        presetSelect.onchange = updatePdfHref;
+        updatePdfHref();
+      } else {
+        presetSelect.innerHTML = '<option value="">Belum ada preset PDF</option>';
+        downloadBtn.href = '/documents';
+      }
+
+      // Isi Email, Subjek, Surat & Link Eksternal
+      document.getElementById('execTargetEmail').value = job.targetEmail || '';
+      document.getElementById('execSubjectInput').value = draft.emailSubject || `Lamaran Pekerjaan - ${job.jobTitle} - Fachri Rizki Fadillah`;
+      document.getElementById('execBodyInput').value = draft.coverLetterBody || '';
+
+      const extBtn = document.getElementById('execBtnExternalUrl');
+      if (job.applicationUrl) {
+        extBtn.href = job.applicationUrl;
+        extBtn.classList.remove('hidden');
+      } else {
+        extBtn.classList.add('hidden');
+      }
+
+      document.getElementById('jobExecutionModal').classList.remove('hidden');
+    };
+
+    window.closeJobExecutionModal = function () {
+      document.getElementById('jobExecutionModal').classList.add('hidden');
+    };
+
+    window.copyExecField = function (elId) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      navigator.clipboard.writeText(el.value || '');
+      alert('Teks berhasil disalin ke clipboard!');
+    };
+
+    window.submitQueueEmail = async function () {
+      if (!currentDraft) return;
+      const ackCheck = document.getElementById('execLearningAck');
+      if (!ackCheck.checked) {
+        alert('Centang "Saya Paham" pada bagian 5 Jobdesk Utama terlebih dahulu.');
+        return;
+      }
+
+      const btn = document.getElementById('execBtnSendQueue');
+      btn.disabled = true;
+      btn.textContent = 'Memasukkan ke Antrean...';
+
+      try {
+        const res = await fetch(`/api/v1/drafts/${currentDraft._id}/send-email`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            forceOverride: document.getElementById('execForceOverride').checked,
+            targetEmail: document.getElementById('execTargetEmail').value.trim(),
+            emailSubject: document.getElementById('execSubjectInput').value.trim(),
+            coverLetterBody: document.getElementById('execBodyInput').value,
+            presetId: document.getElementById('execPresetSelect').value || undefined
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || 'Gagal mengirim ke antrean.');
+        alert(data.message);
+        window.location.reload();
+      } catch (err) {
+        alert(err.message);
+        btn.disabled = false;
+        btn.textContent = 'Kirim Email Otomatis (Antrean)';
+      }
+    };
+
+    window.openGmailDirect = async function () {
+      if (!currentDraft) return;
+      const to = document.getElementById('execTargetEmail').value.trim();
+      const subject = document.getElementById('execSubjectInput').value.trim();
+      const body = document.getElementById('execBodyInput').value;
+
+      const mailtoUrl = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      window.location.href = mailtoUrl;
+
+      try {
+        await fetch(`/api/v1/drafts/${currentDraft._id}/mark-email-sent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ emailSubject: subject, coverLetterBody: body })
+        });
+      } catch (e) {}
+    };
+
+    window.markDraftAppliedManual = async function () {
+      if (!currentDraft) return;
+      try {
+        const res = await fetch(`/api/v1/drafts/${currentDraft._id}/mark-submitted`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ channel: 'COMPANY_WEB' })
+        });
+        const data = await res.json();
+        if (data.success) {
+          alert('Status lamaran berhasil diperbarui menjadi Terkirim / Applied!');
+          window.location.reload();
+        }
+      } catch (err) {
+        alert('Gagal memperbarui status: ' + err.message);
+      }
+    };
+
+    // Sisipkan tombol eksekusi otomatis pada setiap kartu loker (termasuk skor <= 75%)
+    function injectButtonsIntoJobCards() {
+      if (!Array.isArray(store.drafts) || store.drafts.length === 0) return;
+
+      const candidateCards = document.querySelectorAll('[data-draft-id], article, .rounded-2xl, .rounded-3xl');
+      candidateCards.forEach(card => {
+        if (card.dataset.execInjected === 'true') return;
+        if (card.closest('#jobExecutionModal')) return;
+
+        let matchedDraft = null;
+        const explicitId = card.getAttribute('data-draft-id');
+        if (explicitId) {
+          matchedDraft = store.drafts.find(d => String(d._id) === explicitId);
+        } else {
+          const text = card.textContent || '';
+          if (text.length > 600) return; // Hindari kontainer pembungkus besar
+          matchedDraft = store.drafts.find(d =>
+            d.jobId &&
+            d.jobId.companyName &&
+            d.jobId.jobTitle &&
+            text.includes(d.jobId.companyName) &&
+            text.includes(d.jobId.jobTitle)
+          );
+        }
+
+        if (!matchedDraft || !matchedDraft.jobId) return;
+        card.dataset.execInjected = 'true';
+
+        // Ganti pesan "Diarsipkan otomatis" jika ada agar tetap informatif
+        const archiveNotice = Array.from(card.querySelectorAll('p, div, span')).find(el =>
+          el.children.length === 0 && /Diarsipkan otomatis sesuai aturan seleksi ketat FR-07/i.test(el.textContent)
+        );
+        if (archiveNotice) {
+          archiveNotice.textContent = 'Skor ≤ 75% (Mode Seleksi Ketat) — Tetap dapat dieksekusi manual melalui tombol di bawah:';
+        }
+
+        const bar = document.createElement('div');
+        bar.className = 'mt-3 pt-3 border-t border-indigo-100/80 flex flex-wrap items-center gap-2';
+        bar.innerHTML = `
+          <button type="button" onclick="openJobExecutionModal('${matchedDraft._id}')" class="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
+            Eksekusi &amp; Lamar
+          </button>
+          <button type="button" onclick="openJobExecutionModal('${matchedDraft._id}')" class="py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition">
+            Kirim Email
+          </button>
+        `;
+        card.appendChild(bar);
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', injectButtonsIntoJobCards);
+    setTimeout(injectButtonsIntoJobCards, 500);
+  })();
+</script>
 </body>
 </html>
