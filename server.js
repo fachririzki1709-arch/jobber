@@ -37,13 +37,21 @@ app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 app.use(cookieParser());
 
+<<<<<<< HEAD
 // Pastikan MONGODB_URI memiliki nama database agar session & data aplikasi berada di DB yang sama
 const mongoUri = process.env.MONGODB_URI;
 if (!mongoUri) {
+=======
+if (!process.env.MONGODB_URI) {
+>>>>>>> 3689240 (update)
   console.error('[Jobber v4.0] FATAL: MONGODB_URI belum diatur di Environment!');
   process.exit(1);
 }
 
+<<<<<<< HEAD
+=======
+// Session Store terpusat di MongoDB Atlas (FR-24 Remember Me hingga 30 Hari sesuai login.ejs)
+>>>>>>> 3689240 (update)
 const THIRTY_DAYS_SEC = 30 * 24 * 60 * 60;
 const sessionMiddleware = session({
   name: 'jobber.sid',
@@ -51,7 +59,11 @@ const sessionMiddleware = session({
   resave: false,
   saveUninitialized: false,
   store: MongoStore.create({
+<<<<<<< HEAD
     mongoUrl: mongoUri,
+=======
+    mongoUrl: process.env.MONGODB_URI,
+>>>>>>> 3689240 (update)
     dbName: process.env.MONGODB_DB_NAME || 'jobber',
     collectionName: 'web_sessions',
     ttl: THIRTY_DAYS_SEC
@@ -78,6 +90,11 @@ app.use((req, res, next) => {
   }
 
   const cleanOrigin = (process.env.OWNER_ORIGIN || 'Cipanas, Cianjur').replace(/^["']|["']$/g, '');
+<<<<<<< HEAD
+=======
+
+  // Variabel global aman untuk template login.ejs & dashboard.ejs
+>>>>>>> 3689240 (update)
   res.locals.ownerEmail = process.env.OWNER_EMAIL || 'fachririzki1709@gmail.com';
   res.locals.ownerName = process.env.OWNER_NAME || 'Fachri';
   res.locals.domisili = cleanOrigin;
@@ -106,12 +123,20 @@ app.use('/public', express.static(publicDir, staticOptions));
 app.use('/js', express.static(path.join(publicDir, 'js'), staticOptions));
 app.use('/css', express.static(path.join(publicDir, 'css'), staticOptions));
 
+<<<<<<< HEAD
 // Health check endpoint untuk UptimeRobot / Render agar instance tidak tidur
+=======
+// Endpoint ringan untuk UptimeRobot / Render agar instance tidak tidur
+>>>>>>> 3689240 (update)
 app.get('/healthz', (req, res) => {
   res.status(200).json({ status: 'ok', uptime: Math.floor(process.uptime()) });
 });
 
+<<<<<<< HEAD
 // Inisialisasi Socket.io dengan transport fallback untuk proxy Render
+=======
+// Inisialisasi Socket.io Real-Time Sync Hub (FR-21 & FR-24)
+>>>>>>> 3689240 (update)
 const io = new Server(server, {
   cors: { origin: true, credentials: true },
   transports: ['websocket', 'polling'],
@@ -135,10 +160,18 @@ app.all(['/register', '/signup', '/api/v1/auth/register', '/api/v1/auth/signup']
 // Mount REST API utama
 app.use('/api/v1', apiRoutes);
 
+<<<<<<< HEAD
 // Endpoint 3D AI Robot Co-Pilot (terhubung dengan motion-engine.js)
 app.post('/api/v1/robot/ask', async (req, res) => {
   const isLoggedIn = Boolean(
     req.session && (
+=======
+// Endpoint untuk 3D AI Robot Co-Pilot (terhubung dengan motion-engine.js & mobile inline chat)
+app.post('/api/v1/robot/ask', async (req, res) => {
+  const isLoggedIn = Boolean(
+    req.session && (
+      req.session.ownerAuthenticated ||
+>>>>>>> 3689240 (update)
       req.session.user ||
       req.session.userId ||
       req.session.isAuthenticated ||
@@ -172,22 +205,36 @@ app.post('/api/v1/robot/ask', async (req, res) => {
     actionLabel = 'Siap Latihan';
   }
 
+<<<<<<< HEAD
   const apiKey = process.env.GEMINI_API_KEY;
   if (apiKey && apiKey.startsWith('AIza')) {
     try {
       const apiRes = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
         {
+=======
+  // Mendukung format GEMINI_API_KEY lama (AIza...) maupun baru (AQ....)
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (apiKey && (apiKey.startsWith('AIza') || apiKey.startsWith('AQ.'))) {
+    const promptText = `Kamu adalah asisten karier AI di aplikasi Jobber untuk Fachri Rizki Fadillah (domisili Cipanas, Cianjur; pengalaman Admin Transport Logistic & Route Planner Wings Group dan QC & Inbound/Outbound Coordinator; sertifikasi BNSP TKJ). Jawab pertanyaan berikut secara singkat maksimal 2 kalimat dalam bahasa Indonesia yang ramah dan konkret: "${question}"`;
+    const endpoints = [
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      ...(apiKey.startsWith('AQ.')
+        ? [`https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`]
+        : [])
+    ];
+
+    for (const url of endpoints) {
+      try {
+        const apiRes = await fetch(url, {
+>>>>>>> 3689240 (update)
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: AbortSignal.timeout(12000),
           body: JSON.stringify({
-            contents: [{
-              parts: [{
-                text: `Kamu adalah asisten karier AI di aplikasi Jobber untuk Fachri Rizki Fadillah (domisili Cipanas, Cianjur; pengalaman Admin Transport Logistic & Route Planner Wings Group dan QC & Inbound/Outbound Coordinator; sertifikasi BNSP TKJ). Jawab pertanyaan berikut secara singkat maksimal 2 kalimat dalam bahasa Indonesia yang ramah dan konkret: "${question}"`
-              }]
-            }]
+            contents: [{ role: 'user', parts: [{ text: promptText }] }]
           })
+<<<<<<< HEAD
         }
       );
 
@@ -204,10 +251,28 @@ app.post('/api/v1/robot/ask', async (req, res) => {
           reply: aiText.trim(),
           actionLabel,
           draftId
+=======
+>>>>>>> 3689240 (update)
         });
+
+        if (!apiRes.ok) {
+          const errBody = await apiRes.text();
+          throw new Error(`HTTP ${apiRes.status}: ${errBody.slice(0, 120)}`);
+        }
+
+        const data = await apiRes.json();
+        const aiText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (aiText) {
+          return res.json({
+            success: true,
+            reply: aiText.trim(),
+            actionLabel,
+            draftId
+          });
+        }
+      } catch (err) {
+        console.warn('[Jobber Robot AI] Mencoba endpoint berikutnya:', err.message);
       }
-    } catch (err) {
-      console.warn('[Jobber Robot AI] Fallback ke respons lokal:', err.message);
     }
   } else if (apiKey) {
     console.warn('[Jobber Robot AI] GEMINI_API_KEY tidak valid (harus diawali AIza...).');
@@ -255,7 +320,10 @@ const PORT = process.env.PORT || 3000;
   }
 })();
 
+<<<<<<< HEAD
 // Graceful shutdown untuk Render deploy / spin-down
+=======
+>>>>>>> 3689240 (update)
 process.on('SIGTERM', () => {
   console.log('[Jobber v4.0] Menerima SIGTERM, menutup server...');
   server.close(() => process.exit(0));

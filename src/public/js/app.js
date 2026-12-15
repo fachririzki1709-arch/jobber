@@ -130,6 +130,9 @@ if (socket) {
   socket.on('sync:draft_updated', () => {
     if (!hasOpenModal()) window.location.reload();
   });
+  socket.on('sync:profile_categories_updated', () => {
+    if (!hasOpenModal()) window.location.reload();
+  });
   socket.on('sync:location_updated', (origin) => {
     const lbl = document.getElementById('desktopOriginLabel');
     if (lbl && origin.label) lbl.textContent = origin.label;
@@ -155,7 +158,7 @@ if (socket) {
 }
 
 // ============================================================================
-// 2. HELPER ASISTEN ROBOT & INLINE MOBILE CHAT (TERHUBUNG KE GEMINI API)
+// 2. HELPER ASISTEN ROBOT & INLINE MOBILE CHAT
 // ============================================================================
 async function handleInlineAiAsk() {
   const input = document.getElementById('mobileInlineChatInput');
@@ -182,9 +185,10 @@ async function handleInlineAiAsk() {
 }
 
 // ============================================================================
-// 3. FILTER DAERAH (FR-06) & NAVIGASI SECTION/HALAMAN
+// 3. FILTER DAERAH (FR-06) & FILTER KATEGORI HASIL SCAN CV/PORTOFOLIO
 // ============================================================================
 let activeRegionFilter = 'Semua';
+let activeCategoryFilter = 'Semua';
 
 function selectRegionFilter(region, btnEl) {
   activeRegionFilter = region;
@@ -197,16 +201,34 @@ function selectRegionFilter(region, btnEl) {
   filterJobCards();
 }
 
+function selectCategoryFilter(category, btnEl) {
+  activeCategoryFilter = category;
+  document.querySelectorAll('.ai-category-chip').forEach((chip) => {
+    chip.className = 'ai-category-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition bg-purple-50 text-purple-800 border border-purple-200 hover:border-purple-400';
+  });
+  if (btnEl) {
+    btnEl.className = 'ai-category-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition bg-purple-700 text-white shadow-sm';
+  }
+  filterJobCards();
+}
+
 function filterJobCards(overrideQuery) {
   const deskQ = document.getElementById('desktopSearchInput')?.value || '';
   const query = (overrideQuery !== undefined ? overrideQuery : deskQ).toLowerCase().trim();
 
   document.querySelectorAll('.job-card-item').forEach((card) => {
     const cardRegion = card.getAttribute('data-region') || 'Lainnya';
-    const cardSearch = card.getAttribute('data-search') || '';
+    const cardCategory = (card.getAttribute('data-category') || '').toLowerCase();
+    const cardSearch = (card.getAttribute('data-search') || '').toLowerCase();
+
     const regionMatch = activeRegionFilter === 'Semua' || cardRegion === activeRegionFilter;
-    const textMatch = !query || cardSearch.includes(query);
-    card.style.display = (regionMatch && textMatch) ? 'block' : 'none';
+    const categoryMatch =
+      activeCategoryFilter === 'Semua' ||
+      cardCategory === activeCategoryFilter.toLowerCase() ||
+      cardSearch.includes(activeCategoryFilter.toLowerCase());
+    const textMatch = !query || cardSearch.includes(query) || cardCategory.includes(query);
+
+    card.style.display = (regionMatch && categoryMatch && textMatch) ? 'block' : 'none';
   });
 }
 
@@ -313,9 +335,12 @@ function openExecutionModal({ draft, job, learn, exp }) {
       <div class="flex items-center gap-3.5">
         <div class="w-14 h-14 rounded-2xl bg-white/20 flex items-center justify-center text-3xl shrink-0">🤖</div>
         <div>
-          <span class="inline-block px-3 py-0.5 rounded-full bg-white text-indigo-700 text-[11px] font-extrabold">
-            ${job.matchScore}% Match • Sangat Cocok
-          </span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="inline-block px-3 py-0.5 rounded-full bg-white text-indigo-700 text-[11px] font-extrabold">
+              ${job.matchScore}% Match • Sangat Cocok
+            </span>
+            ${job.matchedCategory ? `<span class="inline-block px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-900 text-[10px] font-extrabold">🎯 ${escapeHtmlText(job.matchedCategory)}</span>` : ''}
+          </div>
           <h3 class="text-lg font-extrabold mt-1 leading-snug">${escapeHtmlText(job.jobTitle)}</h3>
           <p class="text-xs text-indigo-100">${escapeHtmlText(job.companyName)} • ${escapeHtmlText(job.region)}</p>
         </div>
@@ -330,15 +355,16 @@ function openExecutionModal({ draft, job, learn, exp }) {
 
     <div class="mt-4 space-y-2.5">
       <div class="flex items-center justify-between text-xs font-extrabold text-slate-900">
-        <span>Kecocokan AI</span>
+        <span>Kecocokan AI (Berdasarkan CV & Portofolio)</span>
         <span class="text-indigo-600 tabular-nums">${job.matchScore}%</span>
       </div>
       <div class="w-full h-2.5 rounded-full bg-indigo-100 overflow-hidden">
         <div class="h-full rounded-full btn-brand-gradient" style="width: ${job.matchScore}%;"></div>
       </div>
-      <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700">
-        <strong class="text-slate-900 block mb-0.5">AI Ringkasan Kecocokan</strong>
-        ${escapeHtmlText(job.matchReason || 'Profil dan pengalaman gudang/logistik kamu sangat sesuai untuk posisi ini.')}
+      <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700 space-y-1">
+        <strong class="text-slate-900 block">AI Ringkasan Kecocokan CV & Portofolio</strong>
+        <p>${escapeHtmlText(job.matchReason || 'Profil dan dokumen kamu sesuai untuk posisi ini.')}</p>
+        ${job.portfolioMatchNote ? `<p class="text-[11px] font-semibold text-indigo-700 pt-1">📁 Bukti Portofolio: ${escapeHtmlText(job.portfolioMatchNote)}</p>` : ''}
       </div>
     </div>
 
@@ -370,7 +396,7 @@ function openExecutionModal({ draft, job, learn, exp }) {
       </div>
       <textarea id="interviewPrepNotesInput" rows="2"
                 placeholder="Contekan jawaban wawancara / catatan persiapan HRD..."
-                class="w-full px-3 py-2 rounded-xl border border-purple-200 text-xs bg-white">${escapeHtmlText(draft.interviewSchedule?.prepNotes || 'Siap jelaskan pengalaman SAP/TMS di Wings Group & kontrol stok FEFO/QC di PT Sindang Asih Makmur.')}</textarea>
+                class="w-full px-3 py-2 rounded-xl border border-purple-200 text-xs bg-white">${escapeHtmlText(draft.interviewSchedule?.prepNotes || 'Siap jelaskan pengalaman kerja dan proyek portofolio yang relevan.')}</textarea>
       <button type="button" onclick="saveInterviewSchedule('${draft._id}')"
               class="px-4 py-1.5 rounded-full bg-purple-700 text-white text-[11px] font-bold">
         💾 Simpan Jadwal Wawancara (Status -> Interview)
@@ -437,7 +463,7 @@ function openExecutionModal({ draft, job, learn, exp }) {
 }
 
 // ============================================================================
-// 5. AKSI API KLIEN (QUICK CAPTURE, LEARNING GATE, INTERVIEW, GPS, LOGOUT ALL)
+// 5. AKSI API KLIEN (QUICK CAPTURE, AI SCAN CV/PORTOFOLIO, INTERVIEW, GPS)
 // ============================================================================
 document.getElementById('quickCaptureForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -457,6 +483,34 @@ document.getElementById('quickCaptureForm')?.addEventListener('submit', async (e
     btn.textContent = '✨ Ekstrak OCR, Cek Anti-Scam & Hitung Kecocokan';
   }
 });
+
+// FITUR BARU: Trigger Scan Ulang CV & Portofolio dengan AI
+async function triggerAiCvPortfolioScan(btnEl) {
+  const btn = btnEl || document.getElementById('btnScanCvPortfolioAi');
+  const origText = btn ? btn.textContent : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ AI Sedang Memindai CV & Portofolio...';
+  }
+
+  try {
+    const res = await fetch('/api/v1/profile/scan-documents', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reevaluateDrafts: true })
+    });
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data.success) throw new Error(data.message || 'Gagal memindai CV & Portofolio.');
+    alert(`${data.message}\nKategori ditemukan: ${(data.scanResult?.categories || []).join(', ')}`);
+    window.location.reload();
+  } catch (err) {
+    alert(err.message);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  }
+}
 
 async function acknowledgeLearning(draftId, isUnderstood) {
   const payload = { isUnderstood };
@@ -626,18 +680,30 @@ async function toggleEcoMode() {
 
 document.getElementById('uploadDocForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  const origLabel = submitBtn ? submitBtn.textContent : '';
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = '⏳ Mengunggah & Memindai AI...';
+  }
+
   try {
     const fd = new FormData(e.target);
     const res = await fetch('/api/v1/documents/upload', { method: 'POST', body: fd });
     const data = await parseJsonSafe(res);
     if (res.ok && data.success) {
-      alert('Dokumen berhasil diunggah & diekstrak!');
+      alert(data.message || 'Dokumen berhasil diunggah & dipindai AI!');
       window.location.reload();
     } else {
       alert(data.message || 'Gagal mengunggah dokumen.');
     }
   } catch (err) {
     alert(err.message);
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = origLabel;
+    }
   }
 });
 

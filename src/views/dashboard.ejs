@@ -90,7 +90,7 @@
         <div class="relative">
           <span class="absolute inset-y-0 left-4 flex items-center text-slate-400 text-sm">🔍</span>
           <input type="text" id="desktopSearchInput" oninput="filterJobCards()"
-                 placeholder="Cari lowongan, perusahaan, atau daerah (Cianjur, Karawang...)..."
+                 placeholder="Cari lowongan, kategori CV, perusahaan, atau daerah..."
                  class="w-full pl-10 pr-4 py-2.5 rounded-full bg-white border border-slate-200/90 text-xs font-medium text-slate-700 focus:outline-none focus:border-indigo-500 shadow-sm" />
         </div>
       </div>
@@ -173,11 +173,11 @@
           </svg>
         </span>
         <input type="text" id="mobileSearchInput" oninput="filterJobCards(this.value)"
-               placeholder="Cari pekerjaan, perusahaan, daerah..."
+               placeholder="Cari pekerjaan, kategori CV, perusahaan, daerah..."
                class="w-full pl-10 pr-4 py-2.5 rounded-full bg-white/95 border border-indigo-100 text-xs text-slate-700 shadow-sm focus:outline-none focus:border-indigo-400" />
       </div>
 
-      <!-- Banner Notifikasi Monoline -->
+      <!-- Banner Notifikasi Monoline (Dinamis sesuai hasil scan CV & Portofolio) -->
       <div class="mt-3 p-3 rounded-2xl text-white flex items-center gap-3 shadow-md" style="background: var(--bg-banner-gradient);">
         <div class="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0">
           <svg class="w-[18px] h-[18px] text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -186,8 +186,14 @@
           </svg>
         </div>
         <div class="min-w-0">
-          <p class="text-[10.5px] font-bold text-indigo-100">Notifikasi • Baru saja</p>
-          <p class="text-xs font-semibold truncate">Lamaranmu diproses AI untuk posisi Staff Gudang & Logistik</p>
+          <p class="text-[10.5px] font-bold text-indigo-100">AI CV & Portofolio Scanner • Aktif</p>
+          <p class="text-xs font-semibold truncate">
+            <% if (profile?.aiScannedCategories && profile.aiScannedCategories.length > 0) { %>
+              Kategori AI aktif: <%= profile.aiScannedCategories.slice(0, 3).join(', ') %>
+            <% } else { %>
+              Unggah CV & Portofolio PDF untuk menyaring lowongan otomatis
+            <% } %>
+          </p>
         </div>
       </div>
 
@@ -214,7 +220,6 @@
     <div class="flex flex-col lg:flex-row gap-5 items-start">
 
       <!-- KOLOM KIRI: FLOATING GLASS SIDEBAR (DESKTOP >= 1024px) -->
-           <!-- KOLOM KIRI: FLOATING GLASS SIDEBAR (DESKTOP >= 1024px) -->
       <aside class="hidden lg:flex flex-col justify-between w-[240px] shrink-0 rounded-3xl bento-glass-panel p-4 sticky top-4 min-h-[calc(100vh-108px)]">
         <div>
           <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Menu Utama</p>
@@ -356,7 +361,7 @@
                 Halo, Fachri — Siap menemukan pekerjaan yang cocok hari ini
               </h1>
               <p class="text-xs text-slate-500 mt-0.5">
-                AI telah menyaring lowongan Staff Gudang, Logistik & Admin dengan ambang kelayakan skor &gt; 75% (Ctrl+V untuk tempel poster)
+                AI mencocokkan lowongan langsung berdasarkan isi CV &amp; Portofolio yang kamu unggah dengan ambang skor &gt; 75% (Ctrl+V untuk tempel poster)
               </p>
             </div>
             <button type="button" onclick="copySmartBookmarklet()"
@@ -374,6 +379,45 @@
                 <%= reg === 'Semua' ? 'Semua Daerah' : reg %>
               </button>
             <% }) %>
+          </div>
+
+          <!-- FITUR BARU: Panel & Chip Filter Kategori Hasil Scan AI CV & Portofolio -->
+          <div class="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-indigo-50/90 to-purple-50/90 border border-purple-200/80 shadow-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-extrabold text-purple-950">🧠 Kategori Kecocokan AI (Hasil Scan CV &amp; Portofolio)</p>
+                <p class="text-[11px] text-slate-600 truncate">
+                  <%= profile?.scannedDocsSummary || 'Unggah CV & Portofolio PDF di menu Dokumen lalu klik Scan AI untuk membentuk kategori otomatis.' %>
+                </p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="switchWorkspaceSection('section-documents')"
+                        class="px-3 py-1.5 rounded-full bg-white border border-purple-200 text-purple-800 text-[11px] font-bold hover:bg-purple-50 transition">
+                  📄 Unggah CV/Portofolio
+                </button>
+                <button type="button" id="btnScanCvPortfolioAi" onclick="triggerAiCvPortfolioScan(this)"
+                        class="px-3.5 py-1.5 rounded-full bg-purple-700 text-white text-[11px] font-bold shadow-sm hover:bg-purple-800 transition">
+                  🔍 Scan CV &amp; Portofolio (AI)
+                </button>
+              </div>
+            </div>
+
+            <!-- Chip Filter Kategori Otomatis dari CV & Portofolio -->
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pt-3 pb-0.5">
+              <button type="button" onclick="selectCategoryFilter('Semua', this)"
+                      class="ai-category-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition bg-purple-700 text-white shadow-sm">
+                Semua Kategori CV
+              </button>
+              <% (profile?.aiScannedCategories || []).forEach(function(cat) { %>
+                <button type="button" onclick="selectCategoryFilter('<%= cat %>', this)"
+                        class="ai-category-chip shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition bg-purple-50 text-purple-800 border border-purple-200 hover:border-purple-400">
+                  🎯 <%= cat %>
+                </button>
+              <% }); %>
+              <% if (!profile?.aiScannedCategories || profile.aiScannedCategories.length === 0) { %>
+                <span class="text-[11px] italic text-purple-700/80 px-1">Belum ada kategori hasil scan — klik tombol "Scan CV &amp; Portofolio (AI)" di kanan.</span>
+              <% } %>
+            </div>
           </div>
 
           <!-- 4 Kartu Statistik Utama Bento Metrics -->
@@ -415,7 +459,7 @@
           <div class="flex items-center justify-between pt-1">
             <div>
               <h2 class="text-base font-bold text-slate-900">Rekomendasi Terbaik untuk Kamu</h2>
-              <p class="text-[11px] text-slate-500">Berdasarkan Profil, CV & Lokasi Asal (<%= profile?.activeOrigin?.label || 'Cipanas' %>)</p>
+              <p class="text-[11px] text-slate-500">Berdasarkan Hasil Scan CV, Portofolio &amp; Lokasi Asal (<%= profile?.activeOrigin?.label || 'Cipanas' %>)</p>
             </div>
           </div>
 
@@ -426,18 +470,23 @@
             <div class="bento-solid-card rounded-2xl p-5 border-2 border-indigo-200/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div>
                 <span class="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 mb-1.5">
-                  📍 Cikarang / Karawang
+                  📍 <%= (profile?.aiScannedCategories && profile.aiScannedCategories[0]) ? profile.aiScannedCategories[0] : 'Siap Scan CV & Portofolio' %>
                 </span>
-                <h3 class="text-base font-extrabold text-slate-900">Staff Gudang PT Otsuka</h3>
-                <p class="text-xs text-slate-500 mt-0.5">PT Amerta Indah Otsuka • Fulltime • Rp 4,5–5,5 juta/bulan</p>
+                <h3 class="text-base font-extrabold text-slate-900">Belum Ada Draf Lowongan Aktif</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Unggah CV &amp; Portofolio PDF atau pindai poster lowongan untuk memulai pencocokan otomatis AI.</p>
                 <div class="flex flex-wrap gap-1.5 my-3">
-                  <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-semibold">Manajemen Inventori</span>
-                  <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-semibold">FEFO</span>
-                  <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-semibold">SAP & Data Entry</span>
+                  <% ((profile?.aiScannedSkills && profile.aiScannedSkills.length > 0) ? profile.aiScannedSkills.slice(0, 4) : ['Scan CV PDF', 'Scan Portofolio PDF', 'AI Category Match']).forEach(sk => { %>
+                    <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-semibold"><%= sk %></span>
+                  <% }) %>
                 </div>
-                <button type="button" onclick="openQuickCaptureModal()" class="w-full sm:w-auto px-5 py-2.5 rounded-full btn-brand-gradient text-xs font-bold">
-                  + Mulai Scan Poster / Loker Pertama
-                </button>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" onclick="openQuickCaptureModal()" class="w-full sm:w-auto px-5 py-2.5 rounded-full btn-brand-gradient text-xs font-bold">
+                    + Mulai Scan Poster / Loker Pertama
+                  </button>
+                  <button type="button" onclick="switchWorkspaceSection('section-documents')" class="w-full sm:w-auto px-4 py-2.5 rounded-full bg-purple-50 text-purple-800 border border-purple-200 text-xs font-bold">
+                    📄 Unggah CV &amp; Portofolio
+                  </button>
+                </div>
               </div>
 
               <div class="shrink-0 flex flex-col items-center">
@@ -463,13 +512,14 @@
                  const learn = learningMap.get(String(draft._id));
                  const isFeatured = idx === 0 && !job.isScamBlocked;
                  const dashOffset = Math.round(201 - (201 * (job.matchScore || 0)) / 100);
-                 const safeSearch = `${job.companyName} ${job.jobTitle} ${job.region} ${(job.matchedSkills || []).join(' ')}`.toLowerCase().replace(/"/g, '&quot;');
+                 const safeSearch = `${job.companyName} ${job.jobTitle} ${job.region} ${job.matchedCategory || ''} ${job.portfolioMatchNote || ''} ${(job.matchedSkills || []).join(' ')}`.toLowerCase().replace(/"/g, '&quot;');
                  const safePayload = JSON.stringify({ draft, job, learn, exp }).replace(/'/g, '&#39;');
             %>
               <article class="job-card-item bento-solid-card bento-animate-in rounded-2xl p-4 sm:p-5 <%= isFeatured ? 'border-2 border-indigo-300/80' : '' %> <%= job.isScamBlocked ? 'border-2 border-red-400 bg-red-50/40' : '' %>"
                        data-draft-id="<%= draft._id %>"
                        data-draft-payload='<%- safePayload %>'
                        data-region="<%= job.region %>"
+                       data-category="<%= (job.matchedCategory || '').replace(/"/g, '&quot;') %>"
                        data-status="<%= draft.status %>"
                        data-search="<%= safeSearch %>">
 
@@ -479,6 +529,11 @@
                       <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700">
                         📍 <%= job.region %>
                       </span>
+                      <% if (job.matchedCategory) { %>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-100 text-purple-800">
+                          🎯 <%= job.matchedCategory %>
+                        </span>
+                      <% } %>
                       <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">
                         <%= draft.status %>
                       </span>
@@ -537,6 +592,12 @@
                   </span>
                 </div>
 
+                <% if (job.portfolioMatchNote && !job.isScamBlocked) { %>
+                  <p class="text-[11px] font-medium text-indigo-800 bg-indigo-50/70 border border-indigo-100 rounded-xl px-3 py-1.5 mb-2.5">
+                    📁 Relevansi CV &amp; Portofolio: <%= job.portfolioMatchNote %>
+                  </p>
+                <% } %>
+
                 <% if (job.isScamBlocked) { %>
                   <div class="p-3 rounded-xl bg-red-100/80 border border-red-300 text-red-800 text-xs font-semibold">
                     ⚠️ Anti-Scam Guard: <%= (job.scamFlags || []).join(', ') || 'Indikasi penipuan rekrutmen.' %>
@@ -588,7 +649,7 @@
               <div>
                 <h3 class="text-sm font-extrabold text-slate-900">AI Asisten</h3>
                 <p id="mobileInlineRobotMsg" class="text-xs text-slate-700 leading-snug mt-0.5">
-                  <%= (robotSuggestions && robotSuggestions[0]) ? robotSuggestions[0].text : 'Halo Fachri! Aku siap bantu lamarkan kamu ke PT Otsuka. Mau cek Learning Gate sekarang?' %>
+                  <%= (robotSuggestions && robotSuggestions[0]) ? robotSuggestions[0].text : 'Halo Fachri! Aku siap bantu cocokkan lowongan dengan CV & Portofolio kamu.' %>
                 </p>
               </div>
             </div>
@@ -610,40 +671,98 @@
         <!-- SECTION 2: DOKUMEN TERPUSAT & PRESET PERUSAHAAN (FR-02 & FR-03) -->
         <section id="section-documents" class="workspace-section hidden space-y-4">
           <div class="bento-solid-card rounded-2xl p-5">
-            <h2 class="text-base font-extrabold text-slate-900">Dokumen Terpusat & Kompresi PDF (&le; 2 MB)</h2>
-            <p class="text-xs text-slate-500 mt-0.5">Unggah CV, KTP, Ijazah, Transkrip, Sertifikat & Paklaring ke MongoDB GridFS.</p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base font-extrabold text-slate-900">Dokumen Terpusat &amp; Kompresi PDF (&le; 2 MB)</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Unggah CV, Portofolio, KTP, Ijazah, Transkrip, Sertifikat &amp; Paklaring ke MongoDB GridFS. Setiap unggahan CV/Portofolio otomatis dipindai AI.</p>
+              </div>
+              <button type="button" onclick="triggerAiCvPortfolioScan(this)"
+                      class="px-4 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold shadow-sm transition">
+                🔍 Scan Ulang CV &amp; Portofolio (AI)
+              </button>
+            </div>
 
             <form id="uploadDocForm" class="grid grid-cols-1 sm:grid-cols-4 gap-3 mt-4">
               <select name="docType" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white">
                 <option value="CV">CV (Resume Utama)</option>
+                <option value="PORTOFOLIO">Portofolio (Proyek / Karya PDF)</option>
                 <option value="KTP">KTP</option>
                 <option value="IJAZAH">Ijazah Terakhir</option>
                 <option value="TRANSKRIP">Transkrip Nilai</option>
                 <option value="SERTIFIKAT">Sertifikat (BNSP / K3 / CPOB)</option>
                 <option value="PAKLARING">Paklaring Pengalaman</option>
               </select>
-              <input type="text" name="title" placeholder="Judul berkas (misal: CV Logistik 2026)" required
+              <input type="text" name="title" placeholder="Judul berkas (misal: CV & Portofolio 2026)" required
                      class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" />
               <input type="file" name="pdfFile" accept="application/pdf" required
                      class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50" />
               <button type="submit" class="px-4 py-2.5 rounded-xl btn-brand-gradient text-xs font-bold">
-                ⬆️ Unggah & Ekstrak
+                ⬆️ Unggah &amp; Scan AI
               </button>
             </form>
+
+            <!-- Ringkasan Hasil Pemindaian AI dari CV & Portofolio -->
+            <div class="mt-5 p-4 rounded-2xl bg-gradient-to-br from-purple-50/90 to-indigo-50/90 border border-purple-200/80 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-xs font-extrabold text-purple-950 uppercase tracking-wider">🧠 Hasil Ekstraksi AI dari CV &amp; Portofolio</h3>
+                <span class="text-[11px] font-semibold text-purple-700">
+                  <%= profile?.lastDocumentScanAt ? 'Terakhir dipindai: ' + new Date(profile.lastDocumentScanAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) + ' WIB' : 'Belum pernah dipindai' %>
+                </span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div class="p-3 rounded-xl bg-white/90 border border-purple-100">
+                  <p class="text-[11px] font-bold text-slate-500 mb-1.5">🎯 Kategori Kecocokan Otomatis</p>
+                  <div class="flex flex-wrap gap-1.5">
+                    <% if (profile?.aiScannedCategories && profile.aiScannedCategories.length > 0) { %>
+                      <% profile.aiScannedCategories.forEach(cat => { %>
+                        <span class="px-2.5 py-1 rounded-full bg-purple-100 text-purple-900 text-[11px] font-bold"><%= cat %></span>
+                      <% }) %>
+                    <% } else { %>
+                      <span class="text-[11px] text-slate-400">Unggah CV/Portofolio lalu klik Scan AI</span>
+                    <% } %>
+                  </div>
+                </div>
+
+                <div class="p-3 rounded-xl bg-white/90 border border-indigo-100">
+                  <p class="text-[11px] font-bold text-slate-500 mb-1.5">💼 Posisi Target Hasil Analisis CV</p>
+                  <div class="flex flex-wrap gap-1.5">
+                    <% if (profile?.aiScannedRoles && profile.aiScannedRoles.length > 0) { %>
+                      <% profile.aiScannedRoles.forEach(role => { %>
+                        <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-800 text-[11px] font-semibold"><%= role %></span>
+                      <% }) %>
+                    <% } else { %>
+                      <span class="text-[11px] text-slate-400">Otomatis terisi setelah scan dokumen</span>
+                    <% } %>
+                  </div>
+                </div>
+              </div>
+
+              <% if (profile?.aiPortfolioHighlights && profile.aiPortfolioHighlights.length > 0) { %>
+                <div class="p-3 rounded-xl bg-white/90 border border-emerald-100">
+                  <p class="text-[11px] font-bold text-slate-500 mb-1">📁 Sorotan Portofolio &amp; Pencapaian Terdeteksi</p>
+                  <ul class="list-disc pl-4 text-[11.5px] text-slate-700 space-y-0.5">
+                    <% profile.aiPortfolioHighlights.forEach(hl => { %>
+                      <li><%= hl %></li>
+                    <% }) %>
+                  </ul>
+                </div>
+              <% } %>
+            </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
               <% documents.forEach(doc => { %>
                 <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                  <span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-indigo-100 text-indigo-700"><%= doc.docType %></span>
+                  <span class="text-[10px] font-extrabold px-2 py-0.5 rounded <%= ['CV', 'PORTOFOLIO', 'PORTFOLIO'].includes(String(doc.docType || '').toUpperCase()) ? 'bg-purple-100 text-purple-800' : 'bg-indigo-100 text-indigo-700' %>"><%= doc.docType %></span>
                   <p class="text-xs font-bold text-slate-900 mt-1.5 truncate"><%= doc.title %></p>
-                  <p class="text-[11px] text-slate-500 tabular-nums"><%= (doc.sizeBytes / 1024).toFixed(1) %> KB • Teks CV: <%= doc.extractedText ? 'Terekstrak ✓' : 'Scan' %></p>
+                  <p class="text-[11px] text-slate-500 tabular-nums"><%= (doc.sizeBytes / 1024).toFixed(1) %> KB • Teks: <%= doc.extractedText ? 'Terekstrak ✓' : 'Visual PDF' %></p>
                 </div>
               <% }) %>
             </div>
           </div>
 
           <div class="bento-solid-card rounded-2xl p-5">
-            <h3 class="text-base font-extrabold text-slate-900 mb-3">Preset Bundel Perusahaan (Siap Unduh Web & HP)</h3>
+            <h3 class="text-base font-extrabold text-slate-900 mb-3">Preset Bundel Perusahaan (Siap Unduh Web &amp; HP)</h3>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
               <% presets.forEach(preset => { %>
                 <div class="p-4 rounded-2xl border border-indigo-100 bg-indigo-50/40 flex flex-col justify-between">
@@ -674,12 +793,12 @@
         <section id="section-interview" class="workspace-section hidden space-y-4">
           <div class="bento-solid-card rounded-2xl p-5">
             <h2 class="text-base font-extrabold text-slate-900">Simulasi Latihan Interview HRD AI (FR-18)</h2>
-            <p class="text-xs text-slate-500 mt-0.5">Latihan menjawab 5 pertanyaan HRD spesifik Gudang/Logistik/Admin dengan skor otomatis 0–100.</p>
+            <p class="text-xs text-slate-500 mt-0.5">Latihan menjawab 5 pertanyaan HRD spesifik sesuai posisi yang dilamar &amp; isi CV/Portofolio kamu dengan skor otomatis 0–100.</p>
 
             <div class="flex flex-col sm:flex-row gap-2.5 mt-4">
               <input type="text" id="interviewCompanyInput" value="PT Amerta Indah Otsuka" placeholder="Nama Perusahaan"
                      class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" />
-              <input type="text" id="interviewRoleInput" value="Staff Gudang" placeholder="Posisi"
+              <input type="text" id="interviewRoleInput" value="<%= (profile?.aiScannedRoles && profile.aiScannedRoles[0]) ? profile.aiScannedRoles[0] : 'Staff Gudang' %>" placeholder="Posisi"
                      class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" />
               <button type="button" onclick="startInterviewSimulation()"
                       class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl btn-brand-gradient text-xs font-bold">
@@ -691,6 +810,7 @@
                 </svg>
                 <span>Mulai 5 Pertanyaan</span>
               </button>
+            </div>
 
             <div id="interviewQuestionsArea" class="mt-5 space-y-4"></div>
           </div>
@@ -699,7 +819,7 @@
         <!-- SECTION 4: RIWAYAT & EVALUASI PENOLAKAN (FR-20) -->
         <section id="section-history" class="workspace-section hidden space-y-4">
           <div class="bento-solid-card rounded-2xl p-5">
-            <h2 class="text-base font-extrabold text-slate-900">Riwayat Lamaran & Evaluasi Penolakan (FR-20)</h2>
+            <h2 class="text-base font-extrabold text-slate-900">Riwayat Lamaran &amp; Evaluasi Penolakan (FR-20)</h2>
             <p class="text-xs text-slate-500 mt-0.5">Catat alasan penolakan atau hasil seleksi agar AI meningkatkan akurasi evaluasi berikutnya.</p>
             <div class="space-y-3 mt-4">
               <% drafts.forEach(d => { if (!d.jobId) return; const exp = expenseMap.get(String(d._id)); %>
@@ -707,7 +827,10 @@
                   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                       <p class="text-xs font-bold text-slate-900"><%= d.jobId.jobTitle %> — <%= d.jobId.companyName %> (<%= d.jobId.region %>)</p>
-                      <p class="text-[11px] text-slate-500">Status: <strong><%= d.status %></strong></p>
+                      <p class="text-[11px] text-slate-500">
+                        Status: <strong><%= d.status %></strong>
+                        <% if (d.jobId.matchedCategory) { %> • Kategori: <span class="text-purple-700 font-semibold"><%= d.jobId.matchedCategory %></span><% } %>
+                      </p>
                     </div>
                     <select onchange="updateDraftStatus('<%= d._id %>', this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white">
                       <% ['Draf','Terkirim','Applied via Form','Applied via Company Web','Interview','Diterima','Ditolak','Ghosted'].forEach(st => { %>
@@ -733,7 +856,7 @@
         <!-- SECTION 5: PORTAL LOKER DINAMIS (FR-14) -->
         <section id="section-portals" class="workspace-section hidden space-y-4">
           <div class="bento-solid-card rounded-2xl p-5">
-            <h2 class="text-base font-extrabold text-slate-900">Portal Loker Agregator & Portal Dinamis (FR-14)</h2>
+            <h2 class="text-base font-extrabold text-slate-900">Portal Loker Agregator &amp; Portal Dinamis (FR-14)</h2>
             <form id="addPortalForm" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 mt-4">
               <input type="text" name="name" placeholder="Nama Portal (misal: Loker Cianjur)" required class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" />
               <input type="url" name="url" placeholder="https://..." required class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" />
@@ -776,19 +899,23 @@
               <div class="w-9 h-9 rounded-full btn-brand-gradient flex items-center justify-center text-white text-base">🤖</div>
               <div>
                 <h2 class="text-sm font-extrabold text-slate-900">AI Asisten Jobber</h2>
-                <p class="text-[11px] font-semibold text-emerald-600">• Online & Synced</p>
+                <p class="text-[11px] font-semibold text-emerald-600">• Online &amp; Synced</p>
               </div>
             </div>
           </div>
 
           <div class="rounded-2xl p-3.5 text-xs text-slate-800 leading-relaxed mb-3.5" style="background: var(--bg-ai-bubble);">
-            <%= (robotSuggestions && robotSuggestions[0]) ? robotSuggestions[0].text : 'Hai Fachri! Saya siap bantu cek kecocokan CV, 5 jobdesk FEFO/SAP, dan autofill lamaranmu.' %>
+            <%= (robotSuggestions && robotSuggestions[0]) ? robotSuggestions[0].text : 'Hai Fachri! Saya siap bantu cek kecocokan CV & Portofolio, 5 jobdesk, dan autofill lamaranmu.' %>
           </div>
 
           <div class="space-y-2 mb-4">
             <button type="button" onclick="openQuickCaptureModal()"
                     class="w-full text-left px-3.5 py-2.5 rounded-xl border border-slate-200 hover:border-indigo-300 text-xs font-semibold text-slate-700 flex items-center gap-2 transition">
               <span>✨</span> Scan Poster / Teks Loker
+            </button>
+            <button type="button" onclick="triggerAiCvPortfolioScan(this)"
+                    class="w-full text-left px-3.5 py-2.5 rounded-xl border border-purple-200 bg-purple-50/50 hover:border-purple-400 text-xs font-semibold text-purple-900 flex items-center gap-2 transition">
+              <span>🧠</span> Scan CV &amp; Portofolio (Kategori AI)
             </button>
             <button type="button" onclick="switchWorkspaceSection('section-interview')"
                     class="w-full text-left px-3.5 py-2.5 rounded-xl border border-slate-200 hover:border-indigo-300 text-xs font-semibold text-slate-700 flex items-center gap-2 transition">
@@ -802,7 +929,7 @@
 
           <div class="rounded-2xl p-3.5 bg-slate-50 border border-slate-200/80 mb-3.5">
             <div class="flex items-center justify-between mb-1.5">
-              <p class="text-xs font-extrabold text-slate-800">📅 Agenda & Follow-Up</p>
+              <p class="text-xs font-extrabold text-slate-800">📅 Agenda &amp; Follow-Up</p>
               <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">H+7 Guard</span>
             </div>
             <p class="text-[11px] text-slate-600">
@@ -811,9 +938,13 @@
           </div>
 
           <div class="rounded-2xl p-3.5 bg-indigo-50/70 border border-indigo-100">
-            <p class="text-xs font-extrabold text-indigo-900 mb-1">💡 Tips Hari Ini</p>
+            <p class="text-xs font-extrabold text-indigo-900 mb-1">💡 Insight CV &amp; Portofolio</p>
             <p class="text-[11.5px] text-slate-600 leading-relaxed">
-              Pastikan istilah <strong>FEFO</strong>, <strong>SAP/TMS</strong>, dan <strong>Stock Opname</strong> tercantum di bundel PDF untuk meningkatkan skor kecocokan posisi Gudang & Logistik.
+              <% if (profile?.aiScannedSkills && profile.aiScannedSkills.length > 0) { %>
+                Keahlian utama terdeteksi dari dokumenmu: <strong><%= profile.aiScannedSkills.slice(0, 5).join(', ') %></strong>. Unggah pembaruan CV/Portofolio kapan saja untuk memperbarui kategori otomatis.
+              <% } else { %>
+                Unggah file <strong>CV</strong> dan <strong>Portofolio</strong> PDF di menu <em>Dokumen &amp; Preset</em> agar AI otomatis membentuk kategori kecocokan lowongan sesuai keahlianmu.
+              <% } %>
             </p>
           </div>
         </div>
@@ -821,7 +952,7 @@
     </div>
   </div>
 
-    <!-- FIXED BOTTOM NAVIGATION BAR MOBILE (< 1024px) -->
+  <!-- FIXED BOTTOM NAVIGATION BAR MOBILE (< 1024px) -->
   <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-indigo-100 px-2 py-2 grid grid-cols-4 text-center">
     <button type="button" data-section-target="section-dashboard"
             onclick="switchWorkspaceSection('section-dashboard', this)"
@@ -895,7 +1026,7 @@
         </div>
 
         <button type="submit" id="quickCaptureSubmitBtn" class="w-full py-3 rounded-full btn-brand-gradient text-xs font-bold">
-          ✨ Ekstrak OCR, Cek Anti-Scam & Hitung Kecocokan
+          ✨ Ekstrak OCR, Cek Anti-Scam &amp; Hitung Kecocokan
         </button>
       </form>
     </div>
@@ -913,7 +1044,7 @@
         <h3 class="text-base font-extrabold text-slate-900">📍 Titik Asal Perjalanan (FR-19)</h3>
         <button type="button" onclick="closeModal('originModal')" class="text-slate-400 text-lg">✕</button>
       </div>
-      <p class="text-xs text-slate-500">Jarak (KM) & ongkos bensin seluruh lowongan dihitung otomatis dari lokasi aktifmu.</p>
+      <p class="text-xs text-slate-500">Jarak (KM) &amp; ongkos bensin seluruh lowongan dihitung otomatis dari lokasi aktifmu.</p>
 
       <button type="button" onclick="useLiveGpsOrigin()" class="w-full py-2.5 rounded-xl btn-brand-gradient text-xs font-bold">
         🛰️ Mode 1: Gunakan GPS Real-Time Saat Ini
@@ -949,652 +1080,676 @@
   <%- include('partials/robot-assistant') %>
   <script src="/public/js/app.js"></script>
   <script src="/public/js/motion-engine.js"></script>
+
   <!-- Data Sinkronisasi Eksekusi Lamaran (FR-07, FR-10, FR-16) -->
-<script id="jobberExecutionData" type="application/json">
-  <%- JSON.stringify({
-    drafts: typeof drafts !== 'undefined' ? drafts : [],
-    learnings: typeof learnings !== 'undefined' ? learnings : [],
-    expenses: typeof expenses !== 'undefined' ? expenses : [],
-    presets: typeof presets !== 'undefined' ? presets : []
-  }).replace(/</g, '\\u003c') %>
-</script>
+  <script id="jobberExecutionData" type="application/json">
+    <%- JSON.stringify({
+      drafts: typeof drafts !== 'undefined' ? drafts : [],
+      learnings: typeof learnings !== 'undefined' ? learnings : [],
+      expenses: typeof expenses !== 'undefined' ? expenses : [],
+      presets: typeof presets !== 'undefined' ? presets : []
+    }).replace(/</g, '\\u003c') %>
+  </script>
 
-<!-- Modal Eksekusi Lamaran Lengkap -->
-<div id="jobExecutionModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-  <div class="bg-white w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl shadow-2xl border border-indigo-100 p-5 sm:p-6 space-y-4">
-    <!-- Header -->
-    <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
-      <div>
-        <div class="flex flex-wrap items-center gap-2 mb-1">
-          <span id="execBadgeScore" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700">0% Cocok</span>
-          <span id="execBadgeStatus" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">Baru</span>
-          <span id="execBadgeDistance" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700">0 km</span>
+  <!-- Modal Eksekusi Lamaran Lengkap -->
+  <div id="jobExecutionModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl shadow-2xl border border-indigo-100 p-5 sm:p-6 space-y-4">
+      <!-- Header -->
+      <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2 mb-1">
+            <span id="execBadgeScore" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700">0% Cocok</span>
+            <span id="execBadgeCategory" class="hidden px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-800">Kategori CV</span>
+            <span id="execBadgeStatus" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">Baru</span>
+            <span id="execBadgeDistance" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700">0 km</span>
+          </div>
+          <h3 id="execJobTitle" class="text-lg font-extrabold text-slate-900 leading-snug">Posisi Lowongan</h3>
+          <p id="execCompanyName" class="text-sm font-medium text-indigo-600">Nama Perusahaan</p>
+          <p id="execPortfolioNote" class="hidden text-[11px] font-semibold text-purple-800 mt-1"></p>
         </div>
-        <h3 id="execJobTitle" class="text-lg font-extrabold text-slate-900 leading-snug">Posisi Lowongan</h3>
-        <p id="execCompanyName" class="text-sm font-medium text-indigo-600">Nama Perusahaan</p>
-      </div>
-      <button type="button" onclick="closeJobExecutionModal()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600">
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-        </svg>
-      </button>
-    </div>
-
-    <!-- Peringatan Override Skor <= 75% -->
-    <div id="execOverrideBox" class="hidden p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-2">
-      <p class="font-semibold">Skor kecocokan berada di bawah ambang otomatis 75% (FR-07). Aktifkan izin manual di bawah untuk tetap mengeksekusi lamaran ini:</p>
-      <label class="flex items-center gap-2 font-bold cursor-pointer">
-        <input type="checkbox" id="execForceOverride" class="w-4 h-4 rounded text-indigo-600">
-        <span>Izinkan & tetap eksekusi lamaran ini secara manual</span>
-      </label>
-    </div>
-
-    <!-- 5 Jobdesk Learning Gate (FR-10) -->
-    <div class="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-100 space-y-2">
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-800">1. Wajib Pahami 5 Jobdesk Utama (FR-10)</span>
-        <span id="execLearningStatus" class="text-[11px] font-bold text-rose-600">Belum Dicentang</span>
-      </div>
-      <ul id="execJobdeskList" class="list-disc pl-5 text-xs text-slate-700 space-y-1"></ul>
-      <label class="flex items-center gap-2 pt-1 text-xs font-bold text-indigo-900 cursor-pointer">
-        <input type="checkbox" id="execLearningAck" class="w-4 h-4 rounded text-indigo-600">
-        <span>Saya Paham jobdesk & siap mengikuti standar kerja posisi ini</span>
-      </label>
-    </div>
-
-    <!-- Target Email / Link & Preset PDF -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-      <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">2. Email HRD Tujuan</label>
-        <input type="email" id="execTargetEmail" placeholder="hrd@perusahaan.co.id" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:border-indigo-500 outline-none">
-      </div>
-      <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">3. Bundel Berkas PDF (FR-03)</label>
-        <div class="flex gap-1.5">
-          <select id="execPresetSelect" class="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white outline-none"></select>
-          <a id="execDownloadPdfBtn" href="#" target="_blank" class="px-3 py-2 rounded-xl bg-slate-800 text-white text-xs font-semibold hover:bg-slate-700 shrink-0">Unduh PDF</a>
-        </div>
-      </div>
-    </div>
-
-    <!-- Subjek & Surat Lamaran -->
-    <div class="space-y-2.5">
-      <div>
-        <div class="flex items-center justify-between mb-1">
-          <label class="text-xs font-bold text-slate-700">4. Subjek Lamaran</label>
-          <button type="button" onclick="copyExecField('execSubjectInput')" class="text-[11px] font-semibold text-indigo-600 hover:underline">Salin Subjek</button>
-        </div>
-        <input type="text" id="execSubjectInput" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:border-indigo-500 outline-none">
-      </div>
-
-      <div>
-        <div class="flex items-center justify-between mb-1">
-          <label class="text-xs font-bold text-slate-700">5. Isi Surat Lamaran (Cover Letter)</label>
-          <button type="button" onclick="copyExecField('execBodyInput')" class="text-[11px] font-semibold text-indigo-600 hover:underline">Salin Surat</button>
-        </div>
-        <textarea id="execBodyInput" rows="6" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:border-indigo-500 outline-none leading-relaxed"></textarea>
-      </div>
-    </div>
-
-    <!-- Bar Tombol Eksekusi -->
-    <div class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row flex-wrap gap-2">
-         <button type="button" id="execBtnSendQueue" onclick="submitQueueEmail(true)" class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
-     Kirim Email Sekarang (Langsung)
-   </button>
-   <button type="button" onclick="submitQueueEmail(false)" class="py-2.5 px-3.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold transition">
-     Masuk Antrean
-   </button>
-
-      <button type="button" id="execBtnOpenGmail" onclick="openGmailDirect()" class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
-        Buka & Kirim via Gmail HP
-      </button>
-      <a id="execBtnExternalUrl" href="#" target="_blank" class="hidden py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold text-center">
-        Buka Web / Form Karir
-      </a>
-      <button type="button" onclick="markDraftAppliedManual()" class="py-2.5 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">
-        Tandai Sudah Lamar
-      </button>
-    </div>
-  </div>
-</div>
-
-<script>
-  (function () {
-    const rawEl = document.getElementById('jobberExecutionData');
-    if (!rawEl) return;
-
-    let store = { drafts: [], learnings: [], expenses: [], presets: [] };
-    try {
-      store = JSON.parse(rawEl.textContent || '{}');
-    } catch (e) {
-      console.error('Gagal membaca data eksekusi:', e);
-    }
-
-    let currentDraft = null;
-
-    window.openJobExecutionModal = function (draftId) {
-      const draft = store.drafts.find(d => String(d._id) === String(draftId));
-      if (!draft || !draft.jobId) return;
-      currentDraft = draft;
-
-      const job = draft.jobId;
-      const learning = store.learnings.find(l => String(l.draftId) === String(draft._id));
-      const expense = store.expenses.find(e => String(e.draftId) === String(draft._id));
-
-      document.getElementById('execJobTitle').textContent = job.jobTitle || 'Lowongan Kerja';
-      document.getElementById('execCompanyName').textContent = `${job.companyName} • ${job.rawLocation || job.region || ''}`;
-      document.getElementById('execBadgeScore').textContent = `${job.matchScore || 0}% Cocok`;
-      document.getElementById('execBadgeStatus').textContent = draft.status || 'Baru';
-      document.getElementById('execBadgeDistance').textContent = expense
-        ? `${expense.distanceKm} km (Rp ${Number(expense.estimatedRoundTripCost || 0).toLocaleString('id-ID')} PP)`
-        : (job.region || 'Lokasi');
-
-      // Tampilkan opsi Override jika skor <= 75%
-      const overrideBox = document.getElementById('execOverrideBox');
-      const overrideCheck = document.getElementById('execForceOverride');
-      if ((job.matchScore || 0) <= 75) {
-        overrideBox.classList.remove('hidden');
-        overrideCheck.checked = true;
-      } else {
-        overrideBox.classList.add('hidden');
-        overrideCheck.checked = true;
-      }
-
-      // Isi 5 Jobdesk Learning Gate
-      const jobdeskList = document.getElementById('execJobdeskList');
-      const jobdesks = (learning && Array.isArray(learning.fiveKeyJobdesks) && learning.fiveKeyJobdesks.length > 0)
-        ? learning.fiveKeyJobdesks
-        : [
-            'Memahami SOP operasional & target kerja harian posisi terkait.',
-            'Menjaga ketelitian pencatatan data, laporan, serta administrasi.',
-            'Berkoordinasi aktif dengan tim lapangan maupun supervisi.',
-            'Mematuhi aturan keselamatan kerja (K3) dan disiplin shift.',
-            'Menjaga integritas dan kualitas layanan perusahaan.'
-          ];
-      jobdeskList.innerHTML = jobdesks.map(item => `<li>${item}</li>`).join('');
-
-      const ackCheck = document.getElementById('execLearningAck');
-      const ackLabel = document.getElementById('execLearningStatus');
-      ackCheck.checked = Boolean(learning && learning.isUnderstood);
-      ackLabel.textContent = ackCheck.checked ? 'Sudah Dipahami' : 'Wajib Dicentang';
-      ackLabel.className = ackCheck.checked ? 'text-[11px] font-bold text-emerald-600' : 'text-[11px] font-bold text-rose-600';
-
-      ackCheck.onchange = async function () {
-        ackLabel.textContent = ackCheck.checked ? 'Menyimpan...' : 'Wajib Dicentang';
-        try {
-          await fetch(`/api/v1/drafts/${draft._id}/learning-ack`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ isUnderstood: ackCheck.checked })
-          });
-          if (learning) learning.isUnderstood = ackCheck.checked;
-          ackLabel.textContent = ackCheck.checked ? 'Sudah Dipahami' : 'Wajib Dicentang';
-          ackLabel.className = ackCheck.checked ? 'text-[11px] font-bold text-emerald-600' : 'text-[11px] font-bold text-rose-600';
-        } catch (err) {
-          alert('Gagal memperbarui status Learning Gate: ' + err.message);
-        }
-      };
-
-      // Isi Preset PDF
-        const presetSelect = document.getElementById('execPresetSelect');
-   const downloadBtn = document.getElementById('execDownloadPdfBtn');
-   const presetOptions = store.presets.map(p =>
-     `<option value="${p._id}" ${draft.presetId && String(draft.presetId._id || draft.presetId) === String(p._id) ? 'selected' : ''}>${p.presetName}</option>`
-   );
-   presetOptions.push('<option value="NONE">Tanpa Lampiran PDF (Teks Saja)</option>');
-   presetSelect.innerHTML = presetOptions.join('');
-
-   const updatePdfHref = () => {
-     if (!presetSelect.value || presetSelect.value === 'NONE') {
-       downloadBtn.classList.add('opacity-50', 'pointer-events-none');
-       downloadBtn.href = '#';
-     } else {
-       downloadBtn.classList.remove('opacity-50', 'pointer-events-none');
-       downloadBtn.href = `/api/v1/presets/${presetSelect.value}/download`;
-     }
-   };
-   presetSelect.onchange = updatePdfHref;
-   updatePdfHref();
-
-      } else {
-        presetSelect.innerHTML = '<option value="">Belum ada preset PDF</option>';
-        downloadBtn.href = '/documents';
-      }
-
-      // Isi Email, Subjek, Surat & Link Eksternal
-      document.getElementById('execTargetEmail').value = job.targetEmail || '';
-      document.getElementById('execSubjectInput').value = draft.emailSubject || `Lamaran Pekerjaan - ${job.jobTitle} - Fachri Rizki Fadillah`;
-      document.getElementById('execBodyInput').value = draft.coverLetterBody || '';
-
-      const extBtn = document.getElementById('execBtnExternalUrl');
-      if (job.applicationUrl) {
-        extBtn.href = job.applicationUrl;
-        extBtn.classList.remove('hidden');
-      } else {
-        extBtn.classList.add('hidden');
-      }
-
-      document.getElementById('jobExecutionModal').classList.remove('hidden');
-    };
-
-    window.closeJobExecutionModal = function () {
-      document.getElementById('jobExecutionModal').classList.add('hidden');
-    };
-
-    window.copyExecField = function (elId) {
-      const el = document.getElementById(elId);
-      if (!el) return;
-      navigator.clipboard.writeText(el.value || '');
-      alert('Teks berhasil disalin ke clipboard!');
-    };
-
-     window.submitQueueEmail = async function (sendNow = true) {
-   if (!currentDraft) return;
-   const ackCheck = document.getElementById('execLearningAck');
-   if (!ackCheck.checked) {
-     alert('Centang "Saya Paham" pada bagian 5 Jobdesk Utama terlebih dahulu.');
-     return;
-   }
-
-   const btn = document.getElementById('execBtnSendQueue');
-   btn.disabled = true;
-   btn.textContent = sendNow ? 'Mengirim ke Gmail...' : 'Memasukkan ke Antrean...';
-
-   try {
-     const res = await fetch(`/api/v1/drafts/${currentDraft._id}/send-email`, {
-       method: 'POST',
-       headers: { 'Content-Type': 'application/json' },
-       body: JSON.stringify({
-         sendNow,
-         forceOverride: document.getElementById('execForceOverride').checked,
-         targetEmail: document.getElementById('execTargetEmail').value.trim(),
-         emailSubject: document.getElementById('execSubjectInput').value.trim(),
-         coverLetterBody: document.getElementById('execBodyInput').value,
-         presetId: document.getElementById('execPresetSelect').value || undefined
-       })
-     });
-     const data = await res.json();
-     if (!res.ok || !data.success) throw new Error(data.message || 'Gagal mengirim email.');
-     alert(data.message);
-     window.location.reload();
-   } catch (err) {
-     alert(err.message);
-     btn.disabled = false;
-     btn.textContent = 'Kirim Email Sekarang (Langsung)';
-   }
- };
-
-    window.openGmailDirect = async function () {
-      if (!currentDraft) return;
-      const to = document.getElementById('execTargetEmail').value.trim();
-      const subject = document.getElementById('execSubjectInput').value.trim();
-      const body = document.getElementById('execBodyInput').value;
-
-      const mailtoUrl = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-      window.location.href = mailtoUrl;
-
-      try {
-        await fetch(`/api/v1/drafts/${currentDraft._id}/mark-email-sent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ emailSubject: subject, coverLetterBody: body })
-        });
-      } catch (e) {}
-    };
-
-    window.markDraftAppliedManual = async function () {
-      if (!currentDraft) return;
-      try {
-        const res = await fetch(`/api/v1/drafts/${currentDraft._id}/mark-submitted`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ channel: 'COMPANY_WEB' })
-        });
-        const data = await res.json();
-        if (data.success) {
-          alert('Status lamaran berhasil diperbarui menjadi Terkirim / Applied!');
-          window.location.reload();
-        }
-      } catch (err) {
-        alert('Gagal memperbarui status: ' + err.message);
-      }
-    };
-
-    // Sisipkan tombol eksekusi otomatis pada setiap kartu loker (termasuk skor <= 75%)
-    function injectButtonsIntoJobCards() {
-      if (!Array.isArray(store.drafts) || store.drafts.length === 0) return;
-
-      const candidateCards = document.querySelectorAll('[data-draft-id], article, .rounded-2xl, .rounded-3xl');
-      candidateCards.forEach(card => {
-        if (card.dataset.execInjected === 'true') return;
-        if (card.closest('#jobExecutionModal')) return;
-
-        let matchedDraft = null;
-        const explicitId = card.getAttribute('data-draft-id');
-        if (explicitId) {
-          matchedDraft = store.drafts.find(d => String(d._id) === explicitId);
-        } else {
-          const text = card.textContent || '';
-          if (text.length > 600) return; // Hindari kontainer pembungkus besar
-          matchedDraft = store.drafts.find(d =>
-            d.jobId &&
-            d.jobId.companyName &&
-            d.jobId.jobTitle &&
-            text.includes(d.jobId.companyName) &&
-            text.includes(d.jobId.jobTitle)
-          );
-        }
-
-        if (!matchedDraft || !matchedDraft.jobId) return;
-        card.dataset.execInjected = 'true';
-
-        // Ganti pesan "Diarsipkan otomatis" jika ada agar tetap informatif
-        const archiveNotice = Array.from(card.querySelectorAll('p, div, span')).find(el =>
-          el.children.length === 0 && /Diarsipkan otomatis sesuai aturan seleksi ketat FR-07/i.test(el.textContent)
-        );
-        if (archiveNotice) {
-          archiveNotice.textContent = 'Skor ≤ 75% (Mode Seleksi Ketat) — Tetap dapat dieksekusi manual melalui tombol di bawah:';
-        }
-
-        const bar = document.createElement('div');
-        bar.className = 'mt-3 pt-3 border-t border-indigo-100/80 flex flex-wrap items-center gap-2';
-        bar.innerHTML = `
-          <button type="button" onclick="openJobExecutionModal('${matchedDraft._id}')" class="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
-            Eksekusi &amp; Lamar
-          </button>
-          <button type="button" onclick="openJobExecutionModal('${matchedDraft._id}')" class="py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition">
-            Kirim Email
-          </button>
-        `;
-        card.appendChild(bar);
-      });
-    }
-
-    document.addEventListener('DOMContentLoaded', injectButtonsIntoJobCards);
-    setTimeout(injectButtonsIntoJobCards, 500);
-  })();
-</script>
-<!-- Modal Edit Jam Auto-Scanning Portal Loker (WIB) -->
-<div id="portalAutoScanModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-  <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl border border-indigo-100 p-5 sm:p-6 space-y-4">
-    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-      <div>
-        <h3 class="text-base font-extrabold text-slate-900">Jadwal Auto-Scan Portal Loker</h3>
-        <p class="text-xs text-slate-500">Zona Waktu: Waktu Indonesia Barat (WIB / Asia/Jakarta)</p>
-      </div>
-      <button type="button" onclick="closePortalScanModal()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-        </svg>
-      </button>
-    </div>
-
-    <!-- Toggle Aktif / Nonaktif -->
-    <label class="flex items-center justify-between p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-100 cursor-pointer">
-      <div>
-        <span class="block text-xs font-extrabold text-indigo-950">Aktifkan Auto-Scanning Harian</span>
-        <span class="block text-[11px] text-indigo-700">Otomatis memindai seluruh portal terdaftar sesuai jam di bawah</span>
-      </div>
-      <input type="checkbox" id="scanEnabledToggle" class="w-5 h-5 rounded text-indigo-600">
-    </label>
-
-    <!-- Daftar Jam Scan Aktif -->
-    <div class="space-y-2">
-      <label class="block text-xs font-bold text-slate-700">Jam Pemindaian Otomatis (WIB)</label>
-      <div id="scanTimeChips" class="flex flex-wrap gap-2 min-h-[36px] p-2.5 rounded-2xl bg-slate-50 border border-slate-200"></div>
-
-      <!-- Tambah Jam Baru -->
-      <div class="flex items-center gap-2 pt-1">
-        <input type="time" id="newScanTimeInput" value="08:00" class="flex-1 px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 focus:border-indigo-500 outline-none">
-        <button type="button" onclick="addScanTimeSlot()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">
-          + Tambah Jam
+        <button type="button" onclick="closeJobExecutionModal()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
         </button>
       </div>
 
-      <!-- Preset Cepat -->
-      <div class="flex flex-wrap items-center gap-1.5 pt-1">
-        <span class="text-[11px] text-slate-400 font-medium">Preset cepat:</span>
-        <button type="button" onclick="applyPresetTimes(['08:00','13:00','19:00'])" class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-[11px] font-semibold hover:bg-indigo-100">3x Sehari (08, 13, 19)</button>
-        <button type="button" onclick="applyPresetTimes(['07:30','12:00','16:00','20:00'])" class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-[11px] font-semibold hover:bg-indigo-100">4x Sehari</button>
+      <!-- Peringatan Override Skor <= 75% -->
+      <div id="execOverrideBox" class="hidden p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-2">
+        <p class="font-semibold">Skor kecocokan berada di bawah ambang otomatis 75% (FR-07). Aktifkan izin manual di bawah untuk tetap mengeksekusi lamaran ini:</p>
+        <label class="flex items-center gap-2 font-bold cursor-pointer">
+          <input type="checkbox" id="execForceOverride" class="w-4 h-4 rounded text-indigo-600">
+          <span>Izinkan &amp; tetap eksekusi lamaran ini secara manual</span>
+        </label>
       </div>
-    </div>
 
-    <div class="pt-2 border-t border-slate-100 flex gap-2">
-      <button type="button" id="saveScanConfigBtn" onclick="savePortalScanConfig()" class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
-        Simpan Jadwal Auto-Scan
-      </button>
-      <button type="button" onclick="closePortalScanModal()" class="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
-        Batal
-      </button>
-    </div>
-  </div>
-</div>
+      <!-- 5 Jobdesk Learning Gate (FR-10) -->
+      <div class="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-100 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-800">1. Wajib Pahami 5 Jobdesk Utama (FR-10)</span>
+          <span id="execLearningStatus" class="text-[11px] font-bold text-rose-600">Belum Dicentang</span>
+        </div>
+        <ul id="execJobdeskList" class="list-disc pl-5 text-xs text-slate-700 space-y-1"></ul>
+        <label class="flex items-center gap-2 pt-1 text-xs font-bold text-indigo-900 cursor-pointer">
+          <input type="checkbox" id="execLearningAck" class="w-4 h-4 rounded text-indigo-600">
+          <span>Saya Paham jobdesk &amp; siap mengikuti standar kerja posisi ini</span>
+        </label>
+      </div>
 
-<script>
-  (function () {
-    let portalScanState = {
-      enabled: true,
-      scheduleTimes: ['08:00', '13:00', '19:00'],
-      lastRunAt: null,
-      lastRunSummary: 'Memuat status jadwal...',
-      isScanningNow: false
-    };
-
-    function formatWibDate(isoStr) {
-      if (!isoStr) return 'Belum pernah';
-      try {
-        return new Date(isoStr).toLocaleString('id-ID', {
-          timeZone: 'Asia/Jakarta',
-          day: '2-digit',
-          month: 'short',
-          hour: '2-digit',
-          minute: '2-digit'
-        }) + ' WIB';
-      } catch (_) {
-        return isoStr;
-      }
-    }
-
-    function renderScanControlBanner() {
-      const statusBadge = document.getElementById('portalAutoStatusBadge');
-      const timesText = document.getElementById('portalAutoTimesLabel');
-      const lastRunText = document.getElementById('portalAutoLastRunLabel');
-
-      if (statusBadge) {
-        statusBadge.textContent = portalScanState.enabled ? 'Auto-Scan Aktif' : 'Auto-Scan Nonaktif';
-        statusBadge.className = portalScanState.enabled
-          ? 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200'
-          : 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200';
-      }
-      if (timesText) {
-        timesText.textContent = portalScanState.scheduleTimes.length > 0
-          ? portalScanState.scheduleTimes.map(t => `${t} WIB`).join(' • ')
-          : 'Belum diatur';
-      }
-      if (lastRunText) {
-        lastRunText.textContent = `Terakhir: ${formatWibDate(portalScanState.lastRunAt)} — ${portalScanState.lastRunSummary}`;
-      }
-    }
-
-    function renderTimeChipsInModal() {
-      const container = document.getElementById('scanTimeChips');
-      if (!container) return;
-      if (portalScanState.scheduleTimes.length === 0) {
-        container.innerHTML = '<span class="text-xs text-slate-400">Belum ada jam dipilih. Tambahkan jam di bawah.</span>';
-        return;
-      }
-      container.innerHTML = portalScanState.scheduleTimes.map(time => `
-        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-indigo-200 text-indigo-800 text-xs font-bold shadow-xs">
-          <span>${time} WIB</span>
-          <button type="button" onclick="removeScanTimeSlot('${time}')" class="text-rose-500 hover:text-rose-700 font-extrabold">&times;</button>
-        </span>
-      `).join('');
-    }
-
-    async function loadPortalScanConfig() {
-      try {
-        const res = await fetch('/api/v1/portals/scan-config');
-        const data = await res.json();
-        if (data.success && data.config) {
-          portalScanState = data.config;
-          renderScanControlBanner();
-        }
-      } catch (e) {
-        console.error('Gagal memuat jadwal auto-scan:', e);
-      }
-    }
-
-    window.openPortalScanModal = function () {
-      const toggle = document.getElementById('scanEnabledToggle');
-      if (toggle) toggle.checked = Boolean(portalScanState.enabled);
-      renderTimeChipsInModal();
-      document.getElementById('portalAutoScanModal').classList.remove('hidden');
-    };
-
-    window.closePortalScanModal = function () {
-      document.getElementById('portalAutoScanModal').classList.add('hidden');
-    };
-
-    window.addScanTimeSlot = function () {
-      const input = document.getElementById('newScanTimeInput');
-      const val = (input.value || '').trim();
-      if (!val) return;
-      if (!portalScanState.scheduleTimes.includes(val)) {
-        portalScanState.scheduleTimes.push(val);
-        portalScanState.scheduleTimes.sort();
-      }
-      renderTimeChipsInModal();
-    };
-
-    window.removeScanTimeSlot = function (timeStr) {
-      portalScanState.scheduleTimes = portalScanState.scheduleTimes.filter(t => t !== timeStr);
-      renderTimeChipsInModal();
-    };
-
-    window.applyPresetTimes = function (times) {
-      portalScanState.scheduleTimes = [...times].sort();
-      renderTimeChipsInModal();
-    };
-
-    window.savePortalScanConfig = async function () {
-      const btn = document.getElementById('saveScanConfigBtn');
-      const enabled = document.getElementById('scanEnabledToggle').checked;
-      if (portalScanState.scheduleTimes.length === 0) {
-        alert('Minimal tambahkan 1 jam auto-scanning terlebih dahulu.');
-        return;
-      }
-
-      btn.disabled = true;
-      btn.textContent = 'Menyimpan...';
-      try {
-        const res = await fetch('/api/v1/portals/scan-config', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            enabled,
-            scheduleTimes: portalScanState.scheduleTimes
-          })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.success) throw new Error(data.message || 'Gagal menyimpan jadwal.');
-        portalScanState = data.config;
-        renderScanControlBanner();
-        closePortalScanModal();
-        alert(data.message);
-      } catch (err) {
-        alert(err.message);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'Simpan Jadwal Auto-Scan';
-      }
-    };
-
-    window.triggerManualPortalRefresh = async function (portalId = null, btnEl = null) {
-      const mainBtn = btnEl || document.getElementById('manualRefreshPortalBtn');
-      const origHtml = mainBtn ? mainBtn.innerHTML : '';
-      if (mainBtn) {
-        mainBtn.disabled = true;
-        mainBtn.innerHTML = 'Memindai Loker...';
-      }
-
-      try {
-        const res = await fetch('/api/v1/portals/sync', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ portalId })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.success) throw new Error(data.message || 'Gagal memindai portal.');
-
-        await loadPortalScanConfig();
-        alert(data.message);
-        if (data.importedCount > 0) {
-          window.location.reload();
-        }
-      } catch (err) {
-        alert(err.message);
-      } finally {
-        if (mainBtn) {
-          mainBtn.disabled = false;
-          mainBtn.innerHTML = origHtml || 'Refresh Loker Manual';
-        }
-      }
-    };
-
-    function injectPortalControlPanel() {
-      if (document.getElementById('portalAutoScanControlCard')) return;
-
-      const card = document.createElement('div');
-      card.id = 'portalAutoScanControlCard';
-      card.className = 'mb-4 p-4 sm:p-5 rounded-3xl bg-white border border-indigo-100 shadow-sm space-y-3';
-      card.innerHTML = `
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="space-y-1">
-            <div class="flex flex-wrap items-center gap-2">
-              <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Portal Loker &amp; Auto-Scanner</h3>
-              <span id="portalAutoStatusBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Auto-Scan Aktif</span>
-            </div>
-            <p class="text-xs text-slate-600">
-              Jadwal Harian: <strong id="portalAutoTimesLabel" class="text-indigo-700">08:00 WIB • 13:00 WIB • 19:00 WIB</strong>
-            </p>
-            <p id="portalAutoLastRunLabel" class="text-[11px] text-slate-400">Memuat riwayat pemindaian...</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" id="manualRefreshPortalBtn" onclick="triggerManualPortalRefresh(null, this)" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition inline-flex items-center gap-1.5">
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
-                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
-              </svg>
-              <span>Refresh Loker Manual</span>
-            </button>
-            <button type="button" onclick="openPortalScanModal()" class="px-3.5 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold transition inline-flex items-center gap-1.5">
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/>
-              </svg>
-              <span>Edit Jam Auto Scan</span>
-            </button>
+      <!-- Target Email / Link & Preset PDF -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">2. Email HRD Tujuan</label>
+          <input type="email" id="execTargetEmail" placeholder="hrd@perusahaan.co.id" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:border-indigo-500 outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">3. Bundel Berkas PDF (FR-03)</label>
+          <div class="flex gap-1.5">
+            <select id="execPresetSelect" class="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white outline-none"></select>
+            <a id="execDownloadPdfBtn" href="#" target="_blank" class="px-3 py-2 rounded-xl bg-slate-800 text-white text-xs font-semibold hover:bg-slate-700 shrink-0">Unduh PDF</a>
           </div>
         </div>
-      `;
+      </div>
 
-      // Sisipkan di atas daftar portal atau di bagian utama workspace
-      const mainContainer = document.querySelector('main') || document.querySelector('.max-w-7xl') || document.body;
-      const headingMatch = Array.from(mainContainer.querySelectorAll('h1, h2, h3')).find(el =>
-        /portal|lowongan|rekomendasi|beranda/i.test(el.textContent || '')
-      );
-      if (headingMatch && headingMatch.parentElement) {
-        headingMatch.parentElement.insertBefore(card, headingMatch);
-      } else {
-        mainContainer.prepend(card);
+      <!-- Subjek & Surat Lamaran -->
+      <div class="space-y-2.5">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs font-bold text-slate-700">4. Subjek Lamaran</label>
+            <button type="button" onclick="copyExecField('execSubjectInput')" class="text-[11px] font-semibold text-indigo-600 hover:underline">Salin Subjek</button>
+          </div>
+          <input type="text" id="execSubjectInput" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:border-indigo-500 outline-none">
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs font-bold text-slate-700">5. Isi Surat Lamaran (Cover Letter)</label>
+            <button type="button" onclick="copyExecField('execBodyInput')" class="text-[11px] font-semibold text-indigo-600 hover:underline">Salin Surat</button>
+          </div>
+          <textarea id="execBodyInput" rows="6" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:border-indigo-500 outline-none leading-relaxed"></textarea>
+        </div>
+      </div>
+
+      <!-- Bar Tombol Eksekusi -->
+      <div class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row flex-wrap gap-2">
+        <button type="button" id="execBtnSendQueue" onclick="submitQueueEmail(true)" class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
+          Kirim Email Sekarang (Langsung)
+        </button>
+        <button type="button" onclick="submitQueueEmail(false)" class="py-2.5 px-3.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold transition">
+          Masuk Antrean
+        </button>
+
+        <button type="button" id="execBtnOpenGmail" onclick="openGmailDirect()" class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+          Buka &amp; Kirim via Gmail HP
+        </button>
+        <a id="execBtnExternalUrl" href="#" target="_blank" class="hidden py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold text-center">
+          Buka Web / Form Karir
+        </a>
+        <button type="button" onclick="markDraftAppliedManual()" class="py-2.5 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">
+          Tandai Sudah Lamar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const rawEl = document.getElementById('jobberExecutionData');
+      if (!rawEl) return;
+
+      let store = { drafts: [], learnings: [], expenses: [], presets: [] };
+      try {
+        store = JSON.parse(rawEl.textContent || '{}');
+      } catch (e) {
+        console.error('Gagal membaca data eksekusi:', e);
       }
 
-      loadPortalScanConfig();
-    }
+      let currentDraft = null;
 
-    document.addEventListener('DOMContentLoaded', injectPortalControlPanel);
-    setTimeout(injectPortalControlPanel, 400);
-  })();
-</script>
+      window.openJobExecutionModal = function (draftId) {
+        const draft = store.drafts.find(d => String(d._id) === String(draftId));
+        if (!draft || !draft.jobId) return;
+        currentDraft = draft;
+
+        const job = draft.jobId;
+        const learning = store.learnings.find(l => String(l.draftId) === String(draft._id));
+        const expense = store.expenses.find(e => String(e.draftId) === String(draft._id));
+
+        document.getElementById('execJobTitle').textContent = job.jobTitle || 'Lowongan Kerja';
+        document.getElementById('execCompanyName').textContent = `${job.companyName} • ${job.rawLocation || job.region || ''}`;
+        document.getElementById('execBadgeScore').textContent = `${job.matchScore || 0}% Cocok`;
+
+        const catBadge = document.getElementById('execBadgeCategory');
+        if (catBadge) {
+          if (job.matchedCategory) {
+            catBadge.textContent = `🎯 ${job.matchedCategory}`;
+            catBadge.classList.remove('hidden');
+          } else {
+            catBadge.classList.add('hidden');
+          }
+        }
+
+        const portNoteEl = document.getElementById('execPortfolioNote');
+        if (portNoteEl) {
+          if (job.portfolioMatchNote) {
+            portNoteEl.textContent = `📁 Bukti CV & Portofolio: ${job.portfolioMatchNote}`;
+            portNoteEl.classList.remove('hidden');
+          } else {
+            portNoteEl.classList.add('hidden');
+          }
+        }
+
+        document.getElementById('execBadgeStatus').textContent = draft.status || 'Baru';
+        document.getElementById('execBadgeDistance').textContent = expense
+          ? `${expense.distanceKm} km (Rp ${Number(expense.estimatedRoundTripCost || expense.estimatedFuelCostIdr || 0).toLocaleString('id-ID')} PP)`
+          : (job.region || 'Lokasi');
+
+        // Tampilkan opsi Override jika skor <= 75%
+        const overrideBox = document.getElementById('execOverrideBox');
+        const overrideCheck = document.getElementById('execForceOverride');
+        if ((job.matchScore || 0) <= 75) {
+          overrideBox.classList.remove('hidden');
+          overrideCheck.checked = true;
+        } else {
+          overrideBox.classList.add('hidden');
+          overrideCheck.checked = true;
+        }
+
+        // Isi 5 Jobdesk Learning Gate
+        const jobdeskList = document.getElementById('execJobdeskList');
+        const jobdesks = (learning && Array.isArray(learning.fiveKeyJobdesks) && learning.fiveKeyJobdesks.length > 0)
+          ? learning.fiveKeyJobdesks
+          : [
+              'Memahami SOP operasional & target kerja harian posisi terkait.',
+              'Menjaga ketelitian pencatatan data, laporan, serta administrasi.',
+              'Berkoordinasi aktif dengan tim lapangan maupun supervisi.',
+              'Mematuhi aturan keselamatan kerja (K3) dan disiplin shift.',
+              'Menjaga integritas dan kualitas layanan perusahaan.'
+            ];
+        jobdeskList.innerHTML = jobdesks.map(item => `<li>${item}</li>`).join('');
+
+        const ackCheck = document.getElementById('execLearningAck');
+        const ackLabel = document.getElementById('execLearningStatus');
+        ackCheck.checked = Boolean(learning && learning.isUnderstood);
+        ackLabel.textContent = ackCheck.checked ? 'Sudah Dipahami' : 'Wajib Dicentang';
+        ackLabel.className = ackCheck.checked ? 'text-[11px] font-bold text-emerald-600' : 'text-[11px] font-bold text-rose-600';
+
+        ackCheck.onchange = async function () {
+          ackLabel.textContent = ackCheck.checked ? 'Menyimpan...' : 'Wajib Dicentang';
+          try {
+            await fetch(`/api/v1/drafts/${draft._id}/learning-ack`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ isUnderstood: ackCheck.checked })
+            });
+            if (learning) learning.isUnderstood = ackCheck.checked;
+            ackLabel.textContent = ackCheck.checked ? 'Sudah Dipahami' : 'Wajib Dicentang';
+            ackLabel.className = ackCheck.checked ? 'text-[11px] font-bold text-emerald-600' : 'text-[11px] font-bold text-rose-600';
+          } catch (err) {
+            alert('Gagal memperbarui status Learning Gate: ' + err.message);
+          }
+        };
+
+        // Isi Preset PDF
+        const presetSelect = document.getElementById('execPresetSelect');
+        const downloadBtn = document.getElementById('execDownloadPdfBtn');
+        if (Array.isArray(store.presets) && store.presets.length > 0) {
+          const presetOptions = store.presets.map(p =>
+            `<option value="${p._id}" ${draft.presetId && String(draft.presetId._id || draft.presetId) === String(p._id) ? 'selected' : ''}>${p.presetName}</option>`
+          );
+          presetOptions.push('<option value="NONE">Tanpa Lampiran PDF (Teks Saja)</option>');
+          presetSelect.innerHTML = presetOptions.join('');
+
+          const updatePdfHref = () => {
+            if (!presetSelect.value || presetSelect.value === 'NONE') {
+              downloadBtn.classList.add('opacity-50', 'pointer-events-none');
+              downloadBtn.href = '#';
+            } else {
+              downloadBtn.classList.remove('opacity-50', 'pointer-events-none');
+              downloadBtn.href = `/api/v1/presets/${presetSelect.value}/download`;
+            }
+          };
+          presetSelect.onchange = updatePdfHref;
+          updatePdfHref();
+        } else {
+          presetSelect.innerHTML = '<option value="NONE">Tanpa Lampiran PDF (Belum ada preset)</option>';
+          downloadBtn.classList.add('opacity-50', 'pointer-events-none');
+          downloadBtn.href = '#';
+        }
+
+        // Isi Email, Subjek, Surat & Link Eksternal
+        document.getElementById('execTargetEmail').value = job.targetEmail || '';
+        document.getElementById('execSubjectInput').value = draft.emailSubject || `Lamaran Pekerjaan - ${job.jobTitle} - Fachri Rizki Fadillah`;
+        document.getElementById('execBodyInput').value = draft.coverLetterBody || '';
+
+        const extBtn = document.getElementById('execBtnExternalUrl');
+        if (job.applicationUrl) {
+          extBtn.href = job.applicationUrl;
+          extBtn.classList.remove('hidden');
+        } else {
+          extBtn.classList.add('hidden');
+        }
+
+        document.getElementById('jobExecutionModal').classList.remove('hidden');
+      };
+
+      window.closeJobExecutionModal = function () {
+        document.getElementById('jobExecutionModal').classList.add('hidden');
+      };
+
+      window.copyExecField = function (elId) {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        navigator.clipboard.writeText(el.value || '');
+        alert('Teks berhasil disalin ke clipboard!');
+      };
+
+      window.submitQueueEmail = async function (sendNow = true) {
+        if (!currentDraft) return;
+        const ackCheck = document.getElementById('execLearningAck');
+        if (!ackCheck.checked) {
+          alert('Centang "Saya Paham" pada bagian 5 Jobdesk Utama terlebih dahulu.');
+          return;
+        }
+
+        const btn = document.getElementById('execBtnSendQueue');
+        btn.disabled = true;
+        btn.textContent = sendNow ? 'Mengirim ke Gmail...' : 'Memasukkan ke Antrean...';
+
+        try {
+          const res = await fetch(`/api/v1/drafts/${currentDraft._id}/send-email`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              sendNow,
+              forceOverride: document.getElementById('execForceOverride').checked,
+              targetEmail: document.getElementById('execTargetEmail').value.trim(),
+              emailSubject: document.getElementById('execSubjectInput').value.trim(),
+              coverLetterBody: document.getElementById('execBodyInput').value,
+              presetId: document.getElementById('execPresetSelect').value || undefined
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.message || 'Gagal mengirim email.');
+          alert(data.message);
+          window.location.reload();
+        } catch (err) {
+          alert(err.message);
+          btn.disabled = false;
+          btn.textContent = 'Kirim Email Sekarang (Langsung)';
+        }
+      };
+
+      window.openGmailDirect = async function () {
+        if (!currentDraft) return;
+        const to = document.getElementById('execTargetEmail').value.trim();
+        const subject = document.getElementById('execSubjectInput').value.trim();
+        const body = document.getElementById('execBodyInput').value;
+
+        const mailtoUrl = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        window.location.href = mailtoUrl;
+
+        try {
+          await fetch(`/api/v1/drafts/${currentDraft._id}/mark-email-sent`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ emailSubject: subject, coverLetterBody: body })
+          });
+        } catch (e) {}
+      };
+
+      window.markDraftAppliedManual = async function () {
+        if (!currentDraft) return;
+        try {
+          const res = await fetch(`/api/v1/drafts/${currentDraft._id}/mark-submitted`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ channel: 'COMPANY_WEB' })
+          });
+          const data = await res.json();
+          if (data.success) {
+            alert('Status lamaran berhasil diperbarui menjadi Terkirim / Applied!');
+            window.location.reload();
+          }
+        } catch (err) {
+          alert('Gagal memperbarui status: ' + err.message);
+        }
+      };
+
+      // Sisipkan tombol eksekusi otomatis pada setiap kartu loker (termasuk skor <= 75%)
+      function injectButtonsIntoJobCards() {
+        if (!Array.isArray(store.drafts) || store.drafts.length === 0) return;
+
+        const candidateCards = document.querySelectorAll('[data-draft-id], article, .rounded-2xl, .rounded-3xl');
+        candidateCards.forEach(card => {
+          if (card.dataset.execInjected === 'true') return;
+          if (card.closest('#jobExecutionModal')) return;
+
+          let matchedDraft = null;
+          const explicitId = card.getAttribute('data-draft-id');
+          if (explicitId) {
+            matchedDraft = store.drafts.find(d => String(d._id) === explicitId);
+          } else {
+            const text = card.textContent || '';
+            if (text.length > 600) return;
+            matchedDraft = store.drafts.find(d =>
+              d.jobId &&
+              d.jobId.companyName &&
+              d.jobId.jobTitle &&
+              text.includes(d.jobId.companyName) &&
+              text.includes(d.jobId.jobTitle)
+            );
+          }
+
+          if (!matchedDraft || !matchedDraft.jobId) return;
+          card.dataset.execInjected = 'true';
+
+          const archiveNotice = Array.from(card.querySelectorAll('p, div, span')).find(el =>
+            el.children.length === 0 && /Diarsipkan otomatis sesuai aturan seleksi ketat FR-07/i.test(el.textContent)
+          );
+          if (archiveNotice) {
+            archiveNotice.textContent = 'Skor ≤ 75% (Mode Seleksi Ketat) — Tetap dapat dieksekusi manual melalui tombol di bawah:';
+          }
+
+          const bar = document.createElement('div');
+          bar.className = 'mt-3 pt-3 border-t border-indigo-100/80 flex flex-wrap items-center gap-2';
+          bar.innerHTML = `
+            <button type="button" onclick="openJobExecutionModal('${matchedDraft._id}')" class="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
+              Eksekusi &amp; Lamar
+            </button>
+            <button type="button" onclick="openJobExecutionModal('${matchedDraft._id}')" class="py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition">
+              Kirim Email
+            </button>
+          `;
+          card.appendChild(bar);
+        });
+      }
+
+      document.addEventListener('DOMContentLoaded', injectButtonsIntoJobCards);
+      setTimeout(injectButtonsIntoJobCards, 500);
+    })();
+  </script>
+
+  <!-- Modal Edit Jam Auto-Scanning Portal Loker (WIB) -->
+  <div id="portalAutoScanModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl border border-indigo-100 p-5 sm:p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">Jadwal Auto-Scan Portal Loker</h3>
+          <p class="text-xs text-slate-500">Zona Waktu: Waktu Indonesia Barat (WIB / Asia/Jakarta)</p>
+        </div>
+        <button type="button" onclick="closePortalScanModal()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Toggle Aktif / Nonaktif -->
+      <label class="flex items-center justify-between p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-100 cursor-pointer">
+        <div>
+          <span class="block text-xs font-extrabold text-indigo-950">Aktifkan Auto-Scanning Harian</span>
+          <span class="block text-[11px] text-indigo-700">Otomatis memindai seluruh portal terdaftar sesuai jam di bawah</span>
+        </div>
+        <input type="checkbox" id="scanEnabledToggle" class="w-5 h-5 rounded text-indigo-600">
+      </label>
+
+      <!-- Daftar Jam Scan Aktif -->
+      <div class="space-y-2">
+        <label class="block text-xs font-bold text-slate-700">Jam Pemindaian Otomatis (WIB)</label>
+        <div id="scanTimeChips" class="flex flex-wrap gap-2 min-h-[36px] p-2.5 rounded-2xl bg-slate-50 border border-slate-200"></div>
+
+        <!-- Tambah Jam Baru -->
+        <div class="flex items-center gap-2 pt-1">
+          <input type="time" id="newScanTimeInput" value="08:00" class="flex-1 px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 focus:border-indigo-500 outline-none">
+          <button type="button" onclick="addScanTimeSlot()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">
+            + Tambah Jam
+          </button>
+        </div>
+
+        <!-- Preset Cepat -->
+        <div class="flex flex-wrap items-center gap-1.5 pt-1">
+          <span class="text-[11px] text-slate-400 font-medium">Preset cepat:</span>
+          <button type="button" onclick="applyPresetTimes(['08:00','13:00','19:00'])" class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-[11px] font-semibold hover:bg-indigo-100">3x Sehari (08, 13, 19)</button>
+          <button type="button" onclick="applyPresetTimes(['07:30','12:00','16:00','20:00'])" class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-[11px] font-semibold hover:bg-indigo-100">4x Sehari</button>
+        </div>
+      </div>
+
+      <div class="pt-2 border-t border-slate-100 flex gap-2">
+        <button type="button" id="saveScanConfigBtn" onclick="savePortalScanConfig()" class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
+          Simpan Jadwal Auto-Scan
+        </button>
+        <button type="button" onclick="closePortalScanModal()" class="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
+          Batal
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      let portalScanState = {
+        enabled: true,
+        scheduleTimes: ['08:00', '13:00', '19:00'],
+        lastRunAt: null,
+        lastRunSummary: 'Memuat status jadwal...',
+        isScanningNow: false
+      };
+
+      function formatWibDate(isoStr) {
+        if (!isoStr) return 'Belum pernah';
+        try {
+          return new Date(isoStr).toLocaleString('id-ID', {
+            timeZone: 'Asia/Jakarta',
+            day: '2-digit',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit'
+          }) + ' WIB';
+        } catch (_) {
+          return isoStr;
+        }
+      }
+
+      function renderScanControlBanner() {
+        const statusBadge = document.getElementById('portalAutoStatusBadge');
+        const timesText = document.getElementById('portalAutoTimesLabel');
+        const lastRunText = document.getElementById('portalAutoLastRunLabel');
+
+        if (statusBadge) {
+          statusBadge.textContent = portalScanState.enabled ? 'Auto-Scan Aktif' : 'Auto-Scan Nonaktif';
+          statusBadge.className = portalScanState.enabled
+            ? 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200'
+            : 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200';
+        }
+        if (timesText) {
+          timesText.textContent = portalScanState.scheduleTimes.length > 0
+            ? portalScanState.scheduleTimes.map(t => `${t} WIB`).join(' • ')
+            : 'Belum diatur';
+        }
+        if (lastRunText) {
+          lastRunText.textContent = `Terakhir: ${formatWibDate(portalScanState.lastRunAt)} — ${portalScanState.lastRunSummary}`;
+        }
+      }
+
+      function renderTimeChipsInModal() {
+        const container = document.getElementById('scanTimeChips');
+        if (!container) return;
+        if (portalScanState.scheduleTimes.length === 0) {
+          container.innerHTML = '<span class="text-xs text-slate-400">Belum ada jam dipilih. Tambahkan jam di bawah.</span>';
+          return;
+        }
+        container.innerHTML = portalScanState.scheduleTimes.map(time => `
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-indigo-200 text-indigo-800 text-xs font-bold shadow-xs">
+            <span>${time} WIB</span>
+            <button type="button" onclick="removeScanTimeSlot('${time}')" class="text-rose-500 hover:text-rose-700 font-extrabold">&times;</button>
+          </span>
+        `).join('');
+      }
+
+      async function loadPortalScanConfig() {
+        try {
+          const res = await fetch('/api/v1/portals/scan-config');
+          const data = await res.json();
+          if (data.success && data.config) {
+            portalScanState = data.config;
+            renderScanControlBanner();
+          }
+        } catch (e) {
+          console.error('Gagal memuat jadwal auto-scan:', e);
+        }
+      }
+
+      window.openPortalScanModal = function () {
+        const toggle = document.getElementById('scanEnabledToggle');
+        if (toggle) toggle.checked = Boolean(portalScanState.enabled);
+        renderTimeChipsInModal();
+        document.getElementById('portalAutoScanModal').classList.remove('hidden');
+      };
+
+      window.closePortalScanModal = function () {
+        document.getElementById('portalAutoScanModal').classList.add('hidden');
+      };
+
+      window.addScanTimeSlot = function () {
+        const input = document.getElementById('newScanTimeInput');
+        const val = (input.value || '').trim();
+        if (!val) return;
+        if (!portalScanState.scheduleTimes.includes(val)) {
+          portalScanState.scheduleTimes.push(val);
+          portalScanState.scheduleTimes.sort();
+        }
+        renderTimeChipsInModal();
+      };
+
+      window.removeScanTimeSlot = function (timeStr) {
+        portalScanState.scheduleTimes = portalScanState.scheduleTimes.filter(t => t !== timeStr);
+        renderTimeChipsInModal();
+      };
+
+      window.applyPresetTimes = function (times) {
+        portalScanState.scheduleTimes = [...times].sort();
+        renderTimeChipsInModal();
+      };
+
+      window.savePortalScanConfig = async function () {
+        const btn = document.getElementById('saveScanConfigBtn');
+        const enabled = document.getElementById('scanEnabledToggle').checked;
+        if (portalScanState.scheduleTimes.length === 0) {
+          alert('Minimal tambahkan 1 jam auto-scanning terlebih dahulu.');
+          return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = 'Menyimpan...';
+        try {
+          const res = await fetch('/api/v1/portals/scan-config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              enabled,
+              scheduleTimes: portalScanState.scheduleTimes
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.message || 'Gagal menyimpan jadwal.');
+          portalScanState = data.config;
+          renderScanControlBanner();
+          closePortalScanModal();
+          alert(data.message);
+        } catch (err) {
+          alert(err.message);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Simpan Jadwal Auto-Scan';
+        }
+      };
+
+      window.triggerManualPortalRefresh = async function (portalId = null, btnEl = null) {
+        const mainBtn = btnEl || document.getElementById('manualRefreshPortalBtn');
+        const origHtml = mainBtn ? mainBtn.innerHTML : '';
+        if (mainBtn) {
+          mainBtn.disabled = true;
+          mainBtn.innerHTML = 'Memindai Loker...';
+        }
+
+        try {
+          const res = await fetch('/api/v1/portals/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ portalId })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.message || 'Gagal memindai portal.');
+
+          await loadPortalScanConfig();
+          alert(data.message);
+          if (data.importedCount > 0) {
+            window.location.reload();
+          }
+        } catch (err) {
+          alert(err.message);
+        } finally {
+          if (mainBtn) {
+            mainBtn.disabled = false;
+            mainBtn.innerHTML = origHtml || 'Refresh Loker Manual';
+          }
+        }
+      };
+
+      function injectPortalControlPanel() {
+        if (document.getElementById('portalAutoScanControlCard')) return;
+
+        const card = document.createElement('div');
+        card.id = 'portalAutoScanControlCard';
+        card.className = 'mb-4 p-4 sm:p-5 rounded-3xl bg-white border border-indigo-100 shadow-sm space-y-3';
+        card.innerHTML = `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Portal Loker &amp; Auto-Scanner</h3>
+                <span id="portalAutoStatusBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Auto-Scan Aktif</span>
+              </div>
+              <p class="text-xs text-slate-600">
+                Jadwal Harian: <strong id="portalAutoTimesLabel" class="text-indigo-700">08:00 WIB • 13:00 WIB • 19:00 WIB</strong>
+              </p>
+              <p id="portalAutoLastRunLabel" class="text-[11px] text-slate-400">Memuat riwayat pemindaian...</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="manualRefreshPortalBtn" onclick="triggerManualPortalRefresh(null, this)" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition inline-flex items-center gap-1.5">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
+                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+                </svg>
+                <span>Refresh Loker Manual</span>
+              </button>
+              <button type="button" onclick="openPortalScanModal()" class="px-3.5 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold transition inline-flex items-center gap-1.5">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/>
+                </svg>
+                <span>Edit Jam Auto Scan</span>
+              </button>
+            </div>
+          </div>
+        `;
+
+        const mainContainer = document.querySelector('main') || document.querySelector('.max-w-7xl') || document.body;
+        const headingMatch = Array.from(mainContainer.querySelectorAll('h1, h2, h3')).find(el =>
+          /portal|lowongan|rekomendasi|beranda/i.test(el.textContent || '')
+        );
+        if (headingMatch && headingMatch.parentElement) {
+          headingMatch.parentElement.insertBefore(card, headingMatch);
+        } else {
+          mainContainer.prepend(card);
+        }
+
+        loadPortalScanConfig();
+      }
+
+      document.addEventListener('DOMContentLoaded', injectPortalControlPanel);
+      setTimeout(injectPortalControlPanel, 400);
+    })();
+  </script>
 
 </body>
 </html>

@@ -29,6 +29,7 @@ const {
 } = require('../middlewares/authGuard');
 
 const {
+  scanCandidateDocumentsWithAI,
   parseJobPosterOrText,
   evaluateJobAndGeneratePack,
   getDefaultRegionCoords,
@@ -137,7 +138,6 @@ router.post('/auth/refresh', async (req, res) => {
   }
 });
 
-// Logout semua perangkat (FR-24)
 router.post('/auth/logout-all', requireOwnerAuth, async (req, res) => {
   await OwnerAuth.updateOne({ email: req.owner.email }, { $set: { refreshTokens: [] } });
   if (req.session) req.session.destroy(() => {});
@@ -165,15 +165,23 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
       email: process.env.OWNER_EMAIL || 'fachririzki1709@gmail.com',
       phone: process.env.MY_WA_NUMBER || '6281234567890',
       address: 'Cipanas, Kabupaten Cianjur, Jawa Barat',
-      education: 'SMKN 1 Cianjur - Teknik Komputer dan Jaringan',
-      skills: ['Manajemen Inventori', 'FEFO & FIFO', 'SAP & TMS', 'Warehouse Inbound/Outbound', 'Quality Control'],
-      experienceSummary: 'Admin Transport Logistic & Route Planner; Quality Control & Inbound/Outbound Coordinator',
+      education: '',
+      skills: [],
+      aiScannedCategories: [],
+      aiScannedSkills: [],
+      aiPortfolioHighlights: [],
+      experienceSummary: '',
       activeOrigin: { mode: 'saved_home', lat: -6.7335, lng: 107.0414, label: 'Cipanas, Cianjur' },
       isEcoMode: false
     };
 
+    // Gabungkan teks CV terbaru & Portofolio terbaru sebagai konteks evaluasi AI
     const cvDoc = await DocumentAsset.findOne({ docType: 'CV' }).sort({ createdAt: -1 });
-    const cvText = cvDoc ? cvDoc.extractedText : profile.experienceSummary;
+    const portfolioDoc = await DocumentAsset.findOne({ docType: { $in: ['PORTOFOLIO', 'PORTFOLIO'] } }).sort({ createdAt: -1 });
+    const combinedDocsText = [
+      cvDoc?.extractedText ? `[CV TERBARU]:\n${cvDoc.extractedText}` : '',
+      portfolioDoc?.extractedText ? `[PORTOFOLIO TERBARU]:\n${portfolioDoc.extractedText}` : ''
+    ].filter(Boolean).join('\n\n') || profile.experienceSummary;
 
     // 1. Ekstrak poster/teks via Gemini Vision OCR
     const parsedJob = await parseJobPosterOrText({
@@ -184,14 +192,12 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
     });
 
     const safeCompanyName = (parsedJob.companyName || 'Perusahaan Tanpa Nama').trim();
-    const safeJobTitle = (parsedJob.jobTitle || 'Staff Gudang / Logistik').trim();
+    const safeJobTitle = (parsedJob.jobTitle || 'Posisi Lowongan').trim();
 
-    // Cek apakah perusahaan masuk daftar Blacklist (FR-11)
     const existingBlacklist = await BlacklistCompany.findOne({
       companyName: new RegExp(`^${escapeRegex(safeCompanyName)}$`, 'i')
     });
 
-    // Cek anti-duplikasi 30 hari terakhir (FR-06)
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const existingJob = await JobListing.findOne({
       companyName: new RegExp(`^${escapeRegex(safeCompanyName)}$`, 'i'),
@@ -199,11 +205,11 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
       createdAt: { $gte: thirtyDaysAgo }
     });
 
-    // 2. Evaluasi Matching Score, Anti-Scam, Surat Lamaran & 5 Jobdesk Learning Gate
+    // 2. Evaluasi Matching Score berbasis CV & Portofolio + Kategori Kecocokan AI
     const aiPack = await evaluateJobAndGeneratePack({
       jobData: parsedJob,
       profile,
-      cvText,
+      cvText: combinedDocsText,
       isEcoMode: Boolean(profile.isEcoMode)
     });
 
@@ -230,6 +236,8 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
       jobTitle: safeJobTitle,
       destinationCoordinates: destCoords,
       matchScore: aiPack.matchScore,
+      matchedCategory: aiPack.matchedCategory,
+      portfolioMatchNote: aiPack.portfolioMatchNote,
       matchReason: aiPack.matchReason,
       matchedSkills: aiPack.matchedSkills,
       missingSkills: aiPack.missingSkills,
@@ -285,6 +293,7 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
         companyName: job.companyName,
         jobTitle: job.jobTitle,
         region: job.region,
+        matchedCategory: job.matchedCategory,
         matchScore: job.matchScore,
         isScamBlocked: job.isScamBlocked
       });
@@ -353,7 +362,6 @@ router.post('/drafts/:id/send-email', requireOwnerAuth, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Wajib mencentang "Saya Paham" pada 5 Jobdesk Learning Gate terlebih dahulu (FR-10).' });
     }
 
-    // Perbaikan Bug Anti-Duplikasi 30 hari terakhir (FR-06): cek seluruh jobId perusahaan tersebut
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const sameCompanyJobs = await JobListing.find({
       companyName: new RegExp(`^${escapeRegex(job.companyName.trim())}$`, 'i')
@@ -436,7 +444,6 @@ router.post('/drafts/:id/send-email', requireOwnerAuth, async (req, res) => {
   }
 });
 
-// Tandai sudah dikirim manual lewat aplikasi Gmail HP / perangkat lain
 router.post('/drafts/:id/mark-email-sent', requireOwnerAuth, async (req, res) => {
   try {
     const now = new Date();
@@ -460,7 +467,6 @@ router.post('/drafts/:id/mark-email-sent', requireOwnerAuth, async (req, res) =>
   }
 });
 
-// FR-16 & FR-22: Tandai Sudah Submit Form atau Website Perusahaan
 router.post('/drafts/:id/mark-submitted', requireOwnerAuth, async (req, res) => {
   try {
     const channel = req.body.channel === 'COMPANY_WEB' ? 'Applied via Company Web' : 'Applied via Form';
@@ -487,7 +493,6 @@ router.post('/drafts/:id/mark-submitted', requireOwnerAuth, async (req, res) => 
   }
 });
 
-// Update status umum, jadwal interview (FR-12), atau catatan penolakan (FR-20)
 router.patch('/drafts/:id', requireOwnerAuth, async (req, res) => {
   try {
     const updates = {};
@@ -520,19 +525,21 @@ router.patch('/drafts/:id', requireOwnerAuth, async (req, res) => {
 });
 
 // ============================================================================
-// 4. DOKUMEN TERPUSAT, PRESET PERUSAHAAN & UNDUH PDF GRIDFS (FR-02 & FR-03)
+// 4. DOKUMEN TERPUSAT, AI SCAN CV/PORTOFOLIO, PRESET & UNDUH PDF (FR-02 & FR-03)
 // ============================================================================
 router.post('/documents/upload', requireOwnerAuth, upload.single('pdfFile'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ success: false, message: 'File PDF wajib dipilih.' });
 
+    const docType = String(req.body.docType || 'CV').toUpperCase().trim();
     const asset = await saveIndividualDocument({
       buffer: req.file.buffer,
       originalFilename: req.file.originalname,
-      docType: req.body.docType || 'CV',
+      docType,
       title: req.body.title || req.file.originalname
     });
 
+    // Kompilasi ulang preset perusahaan
     const presets = await DocumentBundlePreset.find({});
     for (const p of presets) {
       try {
@@ -540,7 +547,67 @@ router.post('/documents/upload', requireOwnerAuth, upload.single('pdfFile'), asy
       } catch (e) {}
     }
 
-    return res.json({ success: true, asset });
+    // FITUR BARU: Otomatis jalankan AI Scanner untuk mengekstrak kategori kecocokan dari CV & Portofolio
+    let aiScan = null;
+    if (['CV', 'PORTOFOLIO', 'PORTFOLIO', 'SERTIFIKAT', 'PAKLARING'].includes(docType)) {
+      try {
+        aiScan = await scanCandidateDocumentsWithAI({ reevaluateDrafts: false });
+        const io = req.app.get('io');
+        if (io) {
+          io.to('owner_room').emit('sync:profile_categories_updated', aiScan);
+        }
+      } catch (scanErr) {
+        console.warn('[Auto AI Doc Scan]:', scanErr.message);
+      }
+    }
+
+    return res.json({
+      success: true,
+      asset,
+      aiScan,
+      message: aiScan
+        ? `Dokumen berhasil diunggah & dipindai AI! Ditemukan ${aiScan.categories.length} kategori kecocokan.`
+        : 'Dokumen berhasil diunggah & diekstrak!'
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// FITUR BARU: Scan ulang manual CV & Portofolio dengan AI untuk memperbarui kategori kecocokan
+router.post('/profile/scan-documents', requireOwnerAuth, async (req, res) => {
+  try {
+    const reevaluateDrafts = req.body?.reevaluateDrafts !== false;
+    const scanResult = await scanCandidateDocumentsWithAI({ reevaluateDrafts });
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to('owner_room').emit('sync:profile_categories_updated', scanResult);
+    }
+
+    return res.json({
+      success: true,
+      message: `AI berhasil memindai CV & Portofolio: ${scanResult.categories.length} kategori kecocokan ditemukan.`,
+      scanResult
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+// FITUR BARU: Ambil daftar kategori kecocokan hasil scan CV & Portofolio
+router.get('/profile/matching-categories', requireOwnerAuth, async (req, res) => {
+  try {
+    const profile = await CandidateProfile.findOne({});
+    return res.json({
+      success: true,
+      categories: profile?.aiScannedCategories || [],
+      skills: profile?.aiScannedSkills || profile?.skills || [],
+      targetRoles: profile?.aiScannedRoles || [],
+      portfolioHighlights: profile?.aiPortfolioHighlights || [],
+      summaryNote: profile?.scannedDocsSummary || '',
+      lastDocumentScanAt: profile?.lastDocumentScanAt || null
+    });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -605,12 +672,13 @@ router.post('/autofill/map', requireOwnerAuth, async (req, res) => {
       email: process.env.OWNER_EMAIL || 'fachririzki1709@gmail.com',
       phone: process.env.MY_WA_NUMBER || '6281234567890',
       address: 'Cipanas, Kabupaten Cianjur, Jawa Barat',
-      education: 'SMKN 1 Cianjur - Teknik Komputer dan Jaringan',
-      experienceSummary: 'Admin Transport Logistic & Route Planner; Quality Control & Inbound/Outbound Coordinator',
+      education: '',
+      experienceSummary: '',
       standardEssays: {}
     };
     const cvDoc = await DocumentAsset.findOne({ docType: 'CV' }).sort({ createdAt: -1 });
-    const cvText = cvDoc ? cvDoc.extractedText : profile.experienceSummary;
+    const portfolioDoc = await DocumentAsset.findOne({ docType: { $in: ['PORTOFOLIO', 'PORTFOLIO'] } }).sort({ createdAt: -1 });
+    const cvText = [cvDoc?.extractedText, portfolioDoc?.extractedText].filter(Boolean).join('\n\n') || profile.experienceSummary;
 
     const cleanDomain = (domain || 'unknown.co.id').toLowerCase().replace(/^www\./, '');
     const mappings = await mapWebFormFields({ fields: fields || [], profile, cvText });
@@ -723,7 +791,6 @@ router.post('/profile/eco-mode', requireOwnerAuth, async (req, res) => {
   }
 });
 
-// FR-14: Tambah Portal Dinamis
 router.post('/portals', requireOwnerAuth, async (req, res) => {
   try {
     let url = String(req.body.url || '').trim();
@@ -745,7 +812,6 @@ router.post('/portals', requireOwnerAuth, async (req, res) => {
   }
 });
 
-// FR-14: Ambil & Ubah Jadwal Jam Auto-Scanning Portal Loker (WIB)
 router.get('/portals/scan-config', requireOwnerAuth, async (req, res) => {
   try {
     const config = await getPortalScanConfig();
@@ -769,7 +835,6 @@ router.post('/portals/scan-config', requireOwnerAuth, async (req, res) => {
   }
 });
 
-// FR-14: Refresh / Tarik Loker Manual dari Semua Portal atau Satu Portal
 router.post('/portals/sync', requireOwnerAuth, async (req, res) => {
   try {
     const portalId = req.body.portalId || null;
@@ -781,7 +846,6 @@ router.post('/portals/sync', requireOwnerAuth, async (req, res) => {
   }
 });
 
-// Hapus Portal Kustom
 router.delete('/portals/:id', requireOwnerAuth, async (req, res) => {
   try {
     await JobPortal.findByIdAndDelete(req.params.id);
@@ -791,19 +855,18 @@ router.delete('/portals/:id', requireOwnerAuth, async (req, res) => {
   }
 });
 
-// FR-18: Simulasi Interview HRD AI
 router.post('/interview/start', requireOwnerAuth, async (req, res) => {
   try {
     const { draftId, companyName, jobTitle } = req.body;
     const rawQuestions = await generateInterviewQuestions({
-      companyName: companyName || 'PT Amerta Indah Otsuka',
-      jobTitle: jobTitle || 'Staff Gudang'
+      companyName: companyName || 'Perusahaan Target',
+      jobTitle: jobTitle || 'Posisi Dilamar'
     });
 
     const session = await InterviewSession.create({
       draftId: draftId || null,
-      companyName: companyName || 'PT Amerta Indah Otsuka',
-      jobTitle: jobTitle || 'Staff Gudang',
+      companyName: companyName || 'Perusahaan Target',
+      jobTitle: jobTitle || 'Posisi Dilamar',
       questions: rawQuestions.map((q, idx) => ({
         questionNumber: idx + 1,
         questionText: q,
@@ -851,7 +914,6 @@ router.post('/interview/:sessionId/answer', requireOwnerAuth, async (req, res) =
   }
 });
 
-// FR-21: Endpoint Sync State Lengkap untuk Mobile App & Offline Cache Reconciliation
 router.get('/sync/state', requireOwnerAuth, async (req, res) => {
   try {
     const profile = await CandidateProfile.findOne({});
@@ -880,7 +942,6 @@ router.get('/sync/state', requireOwnerAuth, async (req, res) => {
   }
 });
 
-// Penangan error Multer & JSON API agar selalu mengembalikan respon JSON rapi
 router.use((err, req, res, next) => {
   if (err instanceof multer.MulterError) {
     return res.status(400).json({
