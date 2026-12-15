@@ -20,10 +20,9 @@ const app = express();
 const server = http.createServer(app);
 const isProd = process.env.NODE_ENV === 'production';
 
-// Dukungan reverse proxy (Render / Nginx) agar cookie secure & IP pembacaan sesi akurat
+// Wajib untuk reverse proxy HTTPS di Render agar cookie secure terbaca
 app.set('trust proxy', 1);
 
-// Konfigurasi keamanan HTTP yang tetap mengizinkan CDN Tailwind, Google Fonts & Bookmarklet API
 app.use(helmet({
   contentSecurityPolicy: false,
   crossOriginEmbedderPolicy: false
@@ -38,7 +37,13 @@ app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 app.use(cookieParser());
 
-// Session Store terpusat di MongoDB Atlas (FR-24 Remember Me hingga 30 Hari sesuai login.ejs)
+// Pastikan MONGODB_URI memiliki nama database agar session & data aplikasi berada di DB yang sama
+const mongoUri = process.env.MONGODB_URI;
+if (!mongoUri) {
+  console.error('[Jobber v4.0] FATAL: MONGODB_URI belum diatur di Environment!');
+  process.exit(1);
+}
+
 const THIRTY_DAYS_SEC = 30 * 24 * 60 * 60;
 const sessionMiddleware = session({
   name: 'jobber.sid',
@@ -46,7 +51,8 @@ const sessionMiddleware = session({
   resave: false,
   saveUninitialized: false,
   store: MongoStore.create({
-    mongoUrl: process.env.MONGODB_URI,
+    mongoUrl: mongoUri,
+    dbName: process.env.MONGODB_DB_NAME || 'jobber',
     collectionName: 'web_sessions',
     ttl: THIRTY_DAYS_SEC
   }),
@@ -54,13 +60,13 @@ const sessionMiddleware = session({
     httpOnly: true,
     sameSite: 'lax',
     secure: isProd,
-    maxAge: 24 * 60 * 60 * 1000 // Default 1 hari, otomatis diperpanjang 30 hari jika Remember Me dicentang
+    maxAge: 24 * 60 * 60 * 1000
   }
 });
 
 app.use(sessionMiddleware);
 
-// Jembatan sinkronisasi login.ejs <-> webRoutes.js (normalisasi field & durasi Remember Me)
+// Normalisasi form login & variabel global EJS
 app.use((req, res, next) => {
   if (req.method === 'POST' && req.path === '/login' && req.body) {
     if (req.body.email && !req.body.username) {
@@ -71,17 +77,17 @@ app.use((req, res, next) => {
     }
   }
 
-  // Variabel global aman untuk template login.ejs & dashboard.ejs
+  const cleanOrigin = (process.env.OWNER_ORIGIN || 'Cipanas, Cianjur').replace(/^["']|["']$/g, '');
   res.locals.ownerEmail = process.env.OWNER_EMAIL || 'fachririzki1709@gmail.com';
   res.locals.ownerName = process.env.OWNER_NAME || 'Fachri';
-  res.locals.domisili = process.env.OWNER_ORIGIN || 'Cipanas, Cianjur';
+  res.locals.domisili = cleanOrigin;
   res.locals.gmailGuardLimit = Number(process.env.DAILY_EMAIL_LIMIT || 20);
   res.locals.email = (req.body && req.body.email) || req.query.email || res.locals.ownerEmail;
   res.locals.error = req.query.error || null;
   next();
 });
 
-// Setup EJS & Static Assets (dengan kontrol cache agar update motion-engine.js & app.js langsung aktif)
+// Setup EJS & Static Assets (termasuk root publicDir untuk manifest.json, icons, dll.)
 const publicDir = path.join(__dirname, 'src', 'public');
 const staticOptions = {
   etag: true,
@@ -95,18 +101,27 @@ const staticOptions = {
 
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'src', 'views'));
+app.use(express.static(publicDir, staticOptions));
 app.use('/public', express.static(publicDir, staticOptions));
 app.use('/js', express.static(path.join(publicDir, 'js'), staticOptions));
 app.use('/css', express.static(path.join(publicDir, 'css'), staticOptions));
 
-// Inisialisasi Socket.io Real-Time Sync Hub (FR-21 & FR-24)
+// Health check endpoint untuk UptimeRobot / Render agar instance tidak tidur
+app.get('/healthz', (req, res) => {
+  res.status(200).json({ status: 'ok', uptime: Math.floor(process.uptime()) });
+});
+
+// Inisialisasi Socket.io dengan transport fallback untuk proxy Render
 const io = new Server(server, {
-  cors: { origin: true, credentials: true }
+  cors: { origin: true, credentials: true },
+  transports: ['websocket', 'polling'],
+  pingTimeout: 30000,
+  pingInterval: 25000
 });
 initSyncHub(io, sessionMiddleware);
 app.set('io', io);
 
-// Penonaktifan total rute registrasi publik (FR-24 Single-Tenant)
+// Penonaktifan rute registrasi publik (Single-Tenant)
 app.all(['/register', '/signup', '/api/v1/auth/register', '/api/v1/auth/signup'], (req, res) => {
   if (req.originalUrl.startsWith('/api')) {
     return res.status(404).json({
@@ -117,11 +132,25 @@ app.all(['/register', '/signup', '/api/v1/auth/register', '/api/v1/auth/signup']
   return res.redirect('/login');
 });
 
-// Mount REST API & Web Routes utama
+// Mount REST API utama
 app.use('/api/v1', apiRoutes);
 
-// Fallback Endpoint untuk 3D AI Robot Co-Pilot (terhubung dengan motion-engine.js)
+// Endpoint 3D AI Robot Co-Pilot (terhubung dengan motion-engine.js)
 app.post('/api/v1/robot/ask', async (req, res) => {
+  const isLoggedIn = Boolean(
+    req.session && (
+      req.session.user ||
+      req.session.userId ||
+      req.session.isAuthenticated ||
+      req.session.authenticated ||
+      req.session.loggedIn ||
+      req.session.owner
+    )
+  );
+  if (!isLoggedIn) {
+    return res.status(401).json({ success: false, message: 'Sesi habis. Silakan login kembali.' });
+  }
+
   const question = String((req.body && req.body.question) || '').trim();
   if (!question) {
     return res.status(400).json({ success: false, message: 'Pertanyaan tidak boleh kosong.' });
@@ -143,14 +172,15 @@ app.post('/api/v1/robot/ask', async (req, res) => {
     actionLabel = 'Siap Latihan';
   }
 
-  // Gunakan Gemini API secara opsional jika GEMINI_API_KEY tersedia di .env
-  if (process.env.GEMINI_API_KEY) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (apiKey && apiKey.startsWith('AIza')) {
     try {
       const apiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${process.env.GEMINI_API_KEY}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(12000),
           body: JSON.stringify({
             contents: [{
               parts: [{
@@ -160,6 +190,12 @@ app.post('/api/v1/robot/ask', async (req, res) => {
           })
         }
       );
+
+      if (!apiRes.ok) {
+        const errBody = await apiRes.text();
+        throw new Error(`HTTP ${apiRes.status}: ${errBody.slice(0, 120)}`);
+      }
+
       const data = await apiRes.json();
       const aiText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (aiText) {
@@ -173,6 +209,8 @@ app.post('/api/v1/robot/ask', async (req, res) => {
     } catch (err) {
       console.warn('[Jobber Robot AI] Fallback ke respons lokal:', err.message);
     }
+  } else if (apiKey) {
+    console.warn('[Jobber Robot AI] GEMINI_API_KEY tidak valid (harus diawali AIza...).');
   }
 
   return res.json({
@@ -185,7 +223,7 @@ app.post('/api/v1/robot/ask', async (req, res) => {
 
 app.use('/', webRoutes);
 
-// Global Error Handler agar request bermasalah tidak membuat server crash
+// Global Error Handler
 app.use((err, req, res, next) => {
   console.error('[Jobber Server Error]:', err);
   if (req.originalUrl.startsWith('/api')) {
@@ -206,9 +244,9 @@ const PORT = process.env.PORT || 3000;
     startMailerWorker(io);
     startCronJobs(io);
 
-    server.listen(PORT, () => {
+    server.listen(PORT, '0.0.0.0', () => {
       const activeOwner = process.env.OWNER_EMAIL || 'fachririzki1709@gmail.com';
-      console.log(`[Jobber v4.0] Server aktif pada http://localhost:${PORT}`);
+      console.log(`[Jobber v4.0] Server aktif pada port ${PORT}`);
       console.log(`[Jobber v4.0] Single-Tenant Mode terkunci untuk: ${activeOwner}`);
     });
   } catch (bootErr) {
@@ -216,3 +254,9 @@ const PORT = process.env.PORT || 3000;
     process.exit(1);
   }
 })();
+
+// Graceful shutdown untuk Render deploy / spin-down
+process.on('SIGTERM', () => {
+  console.log('[Jobber v4.0] Menerima SIGTERM, menutup server...');
+  server.close(() => process.exit(0));
+});
