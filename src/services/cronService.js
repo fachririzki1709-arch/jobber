@@ -35,10 +35,14 @@ const PortalScanConfig = mongoose.models.PortalScanConfig || mongoose.model('Por
 
 let activeIo = null;
 let isScanningNow = false;
-let lastTriggeredMinuteKey = '';
+let scanStartedAt = 0;
+
+function escapeRegex(str) {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 // Ambil waktu WIB (Asia/Jakarta) saat ini dalam format YYYY-MM-DD dan HH:mm
-function getCurrentWibParts() {
+function getCurrentWibParts(dateObj = new Date()) {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Jakarta',
     year: 'numeric',
@@ -47,16 +51,19 @@ function getCurrentWibParts() {
     hour: '2-digit',
     minute: '2-digit',
     hour12: false
-  }).formatToParts(new Date());
+  }).formatToParts(dateObj);
 
   const map = {};
   for (const p of parts) {
     map[p.type] = p.value;
   }
   const hour = map.hour === '24' ? '00' : map.hour;
+  const hourNum = Number(hour);
+  const minNum = Number(map.minute);
   return {
     dateKey: `${map.year}-${map.month}-${map.day}`,
-    timeStr: `${hour}:${map.minute}`
+    timeStr: `${hour}:${map.minute}`,
+    totalMinutes: hourNum * 60 + minNum
   };
 }
 
@@ -118,6 +125,28 @@ async function updatePortalScanConfig({ enabled, scheduleTimes }) {
   return updated;
 }
 
+function cleanHtmlOrXmlToText(raw) {
+  // Decode entitas HTML/CDATA terlebih dahulu agar tag tersembunyi ikut bersih
+  let decoded = String(raw || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, ' $1 ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#039;|&apos;/gi, "'")
+    .replace(/&nbsp;/gi, ' ');
+
+  // Pertahankan URL dari tag <link> pada RSS feed agar Gemini mendapat tautan lowongan asli
+  decoded = decoded.replace(/<link>([^<]+)<\/link>/gi, ' [URL: $1] ');
+
+  return decoded
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 // Ambil konten teks dari HTML langsung, RSS Feed portal, atau fallback feed regional
 async function fetchPortalReadableContent(portal) {
   const headers = {
@@ -127,34 +156,26 @@ async function fetchPortalReadableContent(portal) {
   };
 
   const tryFetchText = async (targetUrl) => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 9000);
     try {
-      const res = await fetch(targetUrl, { signal: controller.signal, headers });
-      clearTimeout(timer);
+      const res = await fetch(targetUrl, {
+        signal: AbortSignal.timeout(9000),
+        headers
+      });
       if (!res.ok) return '';
       const raw = await res.text();
-      return raw
-        .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-        .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-        .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, ' $1 ')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;|&amp;|&quot;|&#039;/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+      return cleanHtmlOrXmlToText(raw);
     } catch (_) {
-      clearTimeout(timer);
       return '';
     }
   };
 
   // 1. Coba URL utama portal
-  let text = await tryFetchText(portal.url);
+  const text = await tryFetchText(portal.url);
   if (text.length >= 400 && !/enable javascript|cloudflare|access denied|captcha/i.test(text.slice(0, 400))) {
     return text;
   }
 
-  // 2. Coba RSS Feed standar (WordPress / Blogger seperti lokercianjur, lokerkarawang, dll.)
+  // 2. Coba RSS Feed standar (WordPress / Blogger)
   try {
     const u = new URL(portal.url);
     const origin = u.origin;
@@ -170,13 +191,13 @@ async function fetchPortalReadableContent(portal) {
     ? portal.regionTag
     : 'Cianjur OR Karawang OR Cikarang OR Sukabumi';
   const rssSearchUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(`lowongan kerja staff gudang OR logistik OR admin ${regionQuery} when:7d`)}&hl=id&gl=ID&ceid=ID:id`;
-  const fallbackRss = await tryFetchText(rssSearchUrl);
-  return fallbackRss;
+  return await tryFetchText(rssSearchUrl);
 }
 
 // Jalankan pemindaian portal loker (bisa dipanggil Auto-Scan maupun tombol Refresh Manual)
 async function runPortalAutoScan({ portalId = null, trigger = 'manual' } = {}) {
-  if (isScanningNow) {
+  // Lepas kunci otomatis jika pemindaian sebelumnya menggantung > 3 menit
+  if (isScanningNow && Date.now() - scanStartedAt < 3 * 60 * 1000) {
     return {
       success: false,
       message: 'Proses pemindaian portal loker sedang berjalan. Mohon tunggu sebentar...',
@@ -186,6 +207,7 @@ async function runPortalAutoScan({ portalId = null, trigger = 'manual' } = {}) {
   }
 
   isScanningNow = true;
+  scanStartedAt = Date.now();
   const io = activeIo;
 
   try {
@@ -238,8 +260,8 @@ async function runPortalAutoScan({ portalId = null, trigger = 'manual' } = {}) {
         let portalImported = 0;
 
         for (const parsedJob of extractedJobs) {
-          const escapedCompany = parsedJob.companyName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          const escapedTitle = parsedJob.jobTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const escapedCompany = escapeRegex(parsedJob.companyName);
+          const escapedTitle = escapeRegex(parsedJob.jobTitle);
 
           // Lewati jika sudah ada di database dalam 30 hari terakhir
           const duplicate = await JobListing.findOne({
@@ -281,8 +303,9 @@ async function runPortalAutoScan({ portalId = null, trigger = 'manual' } = {}) {
             recommendedPresetName: aiPack.recommendedPresetName
           });
 
+          const safePresetKeyword = escapeRegex(aiPack.recommendedPresetName || 'Otsuka');
           const preset = await DocumentBundlePreset.findOne({
-            presetName: new RegExp(aiPack.recommendedPresetName, 'i')
+            presetName: new RegExp(safePresetKeyword, 'i')
           }) || await DocumentBundlePreset.findOne({});
 
           const initialStatus = (!aiPack.isScamBlocked && aiPack.matchScore > 75) ? 'Draf' : 'Baru';
@@ -342,7 +365,6 @@ async function runPortalAutoScan({ portalId = null, trigger = 'manual' } = {}) {
           imported: portalImported
         });
 
-        // Jeda ringan 700ms antar portal untuk menjaga batas RPM Gemini API
         await new Promise(resolve => setTimeout(resolve, 700));
       } catch (err) {
         results.push({ portal: portal.name, status: 'error', message: err.message, imported: 0 });
@@ -403,31 +425,55 @@ async function checkFollowUpReminders() {
   }
 }
 
+// Cek apakah ada slot jadwal WIB hari ini yang sudah lewat dan belum dieksekusi (anti-terlewat saat Render bangun)
+function findDueScheduleSlot(config) {
+  const nowParts = getCurrentWibParts(new Date());
+  const lastRunParts = config.lastRunAt ? getCurrentWibParts(new Date(config.lastRunAt)) : null;
+
+  for (const slot of config.scheduleTimes) {
+    const [h, m] = slot.split(':').map(Number);
+    const slotMinutes = h * 60 + m;
+
+    // Jika jam slot hari ini sudah tiba/lewat
+    if (nowParts.totalMinutes >= slotMinutes) {
+      const alreadyRanForThisSlot =
+        lastRunParts &&
+        lastRunParts.dateKey === nowParts.dateKey &&
+        lastRunParts.totalMinutes >= slotMinutes;
+
+      if (!alreadyRanForThisSlot) {
+        return slot;
+      }
+    }
+  }
+  return null;
+}
+
 // Inisialisasi Worker Penjadwal Otomatis WIB (Asia/Jakarta)
 function startCronJobs(io) {
   activeIo = io;
   console.log('[CronService] Scheduler Auto-Scan Portal Loker (WIB Asia/Jakarta) aktif.');
 
-  // Cek jadwal setiap 30 detik agar akurat sesuai jam WIB yang diatur pengguna
-  setInterval(async () => {
+  const tick = async () => {
     try {
       await checkFollowUpReminders();
 
       const config = await getPortalScanConfig();
       if (!config.enabled || config.scheduleTimes.length === 0) return;
 
-      const { dateKey, timeStr } = getCurrentWibParts();
-      const minuteKey = `${dateKey}_${timeStr}`;
-
-      if (config.scheduleTimes.includes(timeStr) && lastTriggeredMinuteKey !== minuteKey) {
-        lastTriggeredMinuteKey = minuteKey;
-        console.log(`[CronService] Memulai Auto-Scan Portal Loker terjadwal pada ${timeStr} WIB...`);
-        await runPortalAutoScan({ trigger: `auto_${timeStr}_WIB` });
+      const dueSlot = findDueScheduleSlot(config);
+      if (dueSlot) {
+        console.log(`[CronService] Menjalankan Auto-Scan Portal Loker untuk jadwal ${dueSlot} WIB...`);
+        await runPortalAutoScan({ trigger: `auto_${dueSlot}_WIB` });
       }
     } catch (err) {
       console.error('[CronService Tick Error]:', err.message);
     }
-  }, 30 * 1000);
+  };
+
+  // Jalankan pengecekan langsung saat server bangun dari sleep Render, lalu ulangi tiap 30 detik
+  setTimeout(tick, 5000);
+  setInterval(tick, 30 * 1000);
 }
 
 module.exports = {
