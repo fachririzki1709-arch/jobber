@@ -39,6 +39,35 @@ function dismissMobileSplash() {
   document.getElementById('mobileOnboardingSplash')?.classList.add('hidden');
 }
 
+function escapeHtmlAttr(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function escapeHtmlText(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function hasOpenModal() {
+  return document.querySelectorAll('[id$="Modal"]:not(.hidden)').length > 0;
+}
+
+async function parseJsonSafe(res) {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    throw new Error(`Server mengembalikan respon tidak valid (HTTP ${res.status}).`);
+  }
+}
+
 async function flushOfflineQueue() {
   const queue = JSON.parse(localStorage.getItem('jobber_offline_actions') || '[]');
   if (queue.length === 0) return;
@@ -52,7 +81,7 @@ async function flushOfflineQueue() {
     } catch (e) {}
   }
   localStorage.removeItem('jobber_offline_actions');
-  window.location.reload();
+  if (!hasOpenModal()) window.location.reload();
 }
 
 // FR-01: Dukung tempel tangkapan layar poster langsung dengan Ctrl+V di Web
@@ -78,7 +107,10 @@ window.addEventListener('paste', (e) => {
 // 1. REAL-TIME SOCKET.IO SYNC HUB CLIENT (FR-21)
 // ============================================================================
 const socket = typeof io !== 'undefined'
-  ? io({ auth: { platform: window.innerWidth < 1024 ? 'web_mobile' : 'web_desktop' } })
+  ? io({
+      transports: ['websocket', 'polling'],
+      auth: { platform: window.innerWidth < 1024 ? 'web_mobile' : 'web_desktop' }
+    })
   : null;
 
 if (socket) {
@@ -92,12 +124,16 @@ if (socket) {
     if (dot) dot.classList.replace('bg-emerald-500', 'bg-red-500');
   });
 
-  socket.on('sync:new_job_draft', () => window.location.reload());
-  socket.on('sync:draft_updated', () => window.location.reload());
+  socket.on('sync:new_job_draft', () => {
+    if (!hasOpenModal()) window.location.reload();
+  });
+  socket.on('sync:draft_updated', () => {
+    if (!hasOpenModal()) window.location.reload();
+  });
   socket.on('sync:location_updated', (origin) => {
     const lbl = document.getElementById('desktopOriginLabel');
     if (lbl && origin.label) lbl.textContent = origin.label;
-    window.location.reload();
+    if (!hasOpenModal()) window.location.reload();
   });
   socket.on('sync:eco_mode_updated', ({ isEcoMode }) => {
     const txt = document.getElementById('ecoModeStatusText');
@@ -119,15 +155,30 @@ if (socket) {
 }
 
 // ============================================================================
-// 2. HELPER ASISTEN ROBOT & INLINE MOBILE CHAT
+// 2. HELPER ASISTEN ROBOT & INLINE MOBILE CHAT (TERHUBUNG KE GEMINI API)
 // ============================================================================
-function handleInlineAiAsk() {
+async function handleInlineAiAsk() {
   const input = document.getElementById('mobileInlineChatInput');
   const reply = document.getElementById('mobileInlineRobotMsg');
   if (!input || !reply || !input.value.trim()) return;
   const q = input.value.trim();
   input.value = '';
-  reply.textContent = `Siap Fachri! Memproses "${q}" — gunakan tombol Scan di bawah jika ingin mengekstrak poster loker baru.`;
+  reply.textContent = '⏳ Co-Pilot AI sedang menganalisis pertanyaanmu...';
+
+  try {
+    const res = await fetch('/api/v1/robot/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: q })
+    });
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data.success) {
+      throw new Error(data.message || 'Gagal terhubung ke Co-Pilot AI.');
+    }
+    reply.textContent = data.reply;
+  } catch (err) {
+    reply.textContent = `⚠️ ${err.message}`;
+  }
 }
 
 // ============================================================================
@@ -187,7 +238,6 @@ function switchWorkspaceSection(sectionId, btnEl) {
   document.querySelectorAll('.workspace-section').forEach((sec) => sec.classList.add('hidden'));
   target.classList.remove('hidden');
 
-  /* Perbarui status tombol aktif di Sidebar Desktop */
   const sideButtons = document.querySelectorAll('.nav-side-btn[data-section-target]');
   if (sideButtons.length > 0) {
     sideButtons.forEach((btn) => {
@@ -201,7 +251,6 @@ function switchWorkspaceSection(sectionId, btnEl) {
     }
   }
 
-  /* Perbarui status tombol aktif di Bottom Navigation Mobile */
   const mobileButtons = document.querySelectorAll('.mobile-nav-btn[data-section-target]');
   if (mobileButtons.length > 0) {
     mobileButtons.forEach((btn) => {
@@ -234,6 +283,14 @@ function closeModal(id) { document.getElementById(id)?.classList.add('hidden'); 
 function openQuickCaptureModal() { openModal('quickCaptureModal'); }
 function openOriginModal() { openModal('originModal'); }
 
+function copyCheatAnswer(btnEl) {
+  const text = btnEl?.dataset?.copy || '';
+  if (!text) return;
+  navigator.clipboard.writeText(text)
+    .then(() => alert('Tersalin!'))
+    .catch(() => alert('Gagal menyalin otomatis. Silakan blok dan salin manual.'));
+}
+
 function openExecutionModal({ draft, job, learn, exp }) {
   const body = document.getElementById('executionModalBody');
   if (!body || !draft || !job) return;
@@ -259,15 +316,15 @@ function openExecutionModal({ draft, job, learn, exp }) {
           <span class="inline-block px-3 py-0.5 rounded-full bg-white text-indigo-700 text-[11px] font-extrabold">
             ${job.matchScore}% Match • Sangat Cocok
           </span>
-          <h3 class="text-lg font-extrabold mt-1 leading-snug">${job.jobTitle}</h3>
-          <p class="text-xs text-indigo-100">${job.companyName} • ${job.region}</p>
+          <h3 class="text-lg font-extrabold mt-1 leading-snug">${escapeHtmlText(job.jobTitle)}</h3>
+          <p class="text-xs text-indigo-100">${escapeHtmlText(job.companyName)} • ${escapeHtmlText(job.region)}</p>
         </div>
       </div>
 
       <div class="flex flex-wrap gap-2 mt-3.5 text-[11px] font-semibold">
-        <span class="px-3 py-1 rounded-full bg-white/15">🕒 ${job.employmentType}</span>
-        <span class="px-3 py-1 rounded-full bg-white/15">💰 ${job.salaryRange}</span>
-        ${exp ? `<span class="px-3 py-1 rounded-full bg-white/15">🛵 ${exp.distanceKm} km (~Rp ${exp.estimatedFuelCostIdr.toLocaleString('id-ID')} PP)</span>` : ''}
+        <span class="px-3 py-1 rounded-full bg-white/15">🕒 ${escapeHtmlText(job.employmentType)}</span>
+        <span class="px-3 py-1 rounded-full bg-white/15">💰 ${escapeHtmlText(job.salaryRange)}</span>
+        ${exp ? `<span class="px-3 py-1 rounded-full bg-white/15">🛵 ${exp.distanceKm} km (~Rp ${Number(exp.estimatedFuelCostIdr || 0).toLocaleString('id-ID')} PP)</span>` : ''}
       </div>
     </div>
 
@@ -281,18 +338,18 @@ function openExecutionModal({ draft, job, learn, exp }) {
       </div>
       <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700">
         <strong class="text-slate-900 block mb-0.5">AI Ringkasan Kecocokan</strong>
-        ${job.matchReason || 'Profil dan pengalaman gudang/logistik kamu sangat sesuai untuk posisi ini.'}
+        ${escapeHtmlText(job.matchReason || 'Profil dan pengalaman gudang/logistik kamu sangat sesuai untuk posisi ini.')}
       </div>
     </div>
 
     <div class="mt-4 p-4 rounded-2xl bg-indigo-50/70 border border-indigo-100 space-y-2">
       <p class="text-xs font-extrabold text-indigo-900">📘 Tanggung Jawab & 5 Jobdesk Learning Gate (FR-10)</p>
-      <p class="text-xs text-slate-700">${learn?.companySummary || ''}</p>
+      <p class="text-xs text-slate-700">${escapeHtmlText(learn?.companySummary || '')}</p>
       <ul class="list-disc pl-5 text-xs text-slate-700 space-y-1">
-        ${(learn?.fiveKeyJobdesks || []).map(item => `<li>${item}</li>`).join('')}
+        ${(learn?.fiveKeyJobdesks || []).map(item => `<li>${escapeHtmlText(item)}</li>`).join('')}
       </ul>
       <div class="flex flex-wrap gap-1.5 pt-1">
-        ${(learn?.technicalGlossary || []).map(g => `<span class="px-2.5 py-1 rounded-lg bg-white border border-indigo-100 text-[11px] text-slate-700"><strong>${g.term}:</strong> ${g.definition}</span>`).join('')}
+        ${(learn?.technicalGlossary || []).map(g => `<span class="px-2.5 py-1 rounded-lg bg-white border border-indigo-100 text-[11px] text-slate-700"><strong>${escapeHtmlText(g.term)}:</strong> ${escapeHtmlText(g.definition)}</span>`).join('')}
       </div>
       <label class="flex items-center gap-2 pt-2 cursor-pointer text-xs font-bold text-indigo-900">
         <input type="checkbox" id="learningUnderstandChk" ${isUnderstood ? 'checked' : ''}
@@ -307,13 +364,13 @@ function openExecutionModal({ draft, job, learn, exp }) {
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <input type="datetime-local" id="interviewDateTimeInput" value="${schedDate}"
                class="px-3 py-2 rounded-xl border border-purple-200 text-xs bg-white" />
-        <input type="text" id="interviewLocationLinkInput" value="${(draft.interviewSchedule?.locationOrLink || '').replace(/"/g, '&quot;')}"
+        <input type="text" id="interviewLocationLinkInput" value="${escapeHtmlAttr(draft.interviewSchedule?.locationOrLink || '')}"
                placeholder="Lokasi Pabrik / Tautan Zoom / Google Meet..."
                class="px-3 py-2 rounded-xl border border-purple-200 text-xs bg-white" />
       </div>
       <textarea id="interviewPrepNotesInput" rows="2"
                 placeholder="Contekan jawaban wawancara / catatan persiapan HRD..."
-                class="w-full px-3 py-2 rounded-xl border border-purple-200 text-xs bg-white">${draft.interviewSchedule?.prepNotes || 'Siap jelaskan pengalaman SAP/TMS di Wings Group & kontrol stok FEFO/QC di PT Sindang Asih Makmur.'}</textarea>
+                class="w-full px-3 py-2 rounded-xl border border-purple-200 text-xs bg-white">${escapeHtmlText(draft.interviewSchedule?.prepNotes || 'Siap jelaskan pengalaman SAP/TMS di Wings Group & kontrol stok FEFO/QC di PT Sindang Asih Makmur.')}</textarea>
       <button type="button" onclick="saveInterviewSchedule('${draft._id}')"
               class="px-4 py-1.5 rounded-full bg-purple-700 text-white text-[11px] font-bold">
         💾 Simpan Jadwal Wawancara (Status -> Interview)
@@ -323,20 +380,26 @@ function openExecutionModal({ draft, job, learn, exp }) {
     ${job.applicationType === 'EMAIL' ? `
       <div class="mt-4 space-y-3">
         <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Email HRD Tujuan (Wajib Diisi)</label>
+          <input type="email" id="execTargetEmail" value="${escapeHtmlAttr(job.targetEmail || '')}"
+                 placeholder="hrd@perusahaan.co.id"
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold" />
+        </div>
+        <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Subjek Email (Patuhi Format Wajib FR-08)</label>
-          <input type="text" id="execEmailSubject" value="${(draft.emailSubject || '').replace(/"/g, '&quot;')}"
+          <input type="text" id="execEmailSubject" value="${escapeHtmlAttr(draft.emailSubject || '')}"
                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold" />
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Badan Surat Lamaran</label>
-          <textarea id="execCoverLetter" rows="5" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs">${draft.coverLetterBody || ''}</textarea>
+          <textarea id="execCoverLetter" rows="5" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs">${escapeHtmlText(draft.coverLetterBody || '')}</textarea>
         </div>
         <div class="flex flex-wrap gap-2.5 pt-1">
           ${presetId ? `<a href="/api/v1/presets/${presetId}/download" class="px-5 py-2.5 rounded-full border border-slate-300 text-slate-800 text-xs font-bold">⬇️ Unduh PDF</a>` : ''}
           <button type="button" id="execSendEmailBtn" onclick="submitEmailApplication('${draft._id}')"
                   ${!isUnderstood ? 'disabled' : ''}
                   class="flex-1 py-2.5 rounded-full btn-brand-gradient text-xs font-bold disabled:opacity-40">
-            Lamar Sekarang 🚀 (Antrean Email)
+            Lamar Sekarang 🚀 (Kirim Email)
           </button>
         </div>
       </div>
@@ -347,10 +410,10 @@ function openExecutionModal({ draft, job, learn, exp }) {
           ${(draft.formCheatSheet || []).map(item => `
             <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
               <div class="min-w-0">
-                <p class="text-[11px] font-bold text-slate-500">${item.question}</p>
-                <p class="text-xs font-semibold text-slate-900 truncate">${item.suggestedAnswer}</p>
+                <p class="text-[11px] font-bold text-slate-500">${escapeHtmlText(item.question)}</p>
+                <p class="text-xs font-semibold text-slate-900 truncate">${escapeHtmlText(item.suggestedAnswer)}</p>
               </div>
-              <button type="button" onclick="navigator.clipboard.writeText('${(item.suggestedAnswer || '').replace(/'/g, "\\'")}'); alert('Tersalin!');"
+              <button type="button" data-copy="${escapeHtmlAttr(item.suggestedAnswer || '')}" onclick="copyCheatAnswer(this)"
                       class="shrink-0 px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-700 text-[11px] font-bold">
                 Salin
               </button>
@@ -360,8 +423,8 @@ function openExecutionModal({ draft, job, learn, exp }) {
 
         <div class="flex flex-wrap gap-2 pt-2">
           ${presetId ? `<a href="/api/v1/presets/${presetId}/download" class="px-4 py-2.5 rounded-full border border-slate-300 text-slate-800 text-xs font-bold">⬇️ PDF Preset</a>` : ''}
-          ${job.applicationUrl ? `<a href="${job.applicationUrl}" target="_blank" rel="noopener" class="px-4 py-2.5 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold">🔗 Buka Form/Web</a>` : ''}
-          <button type="button" onclick="markExternalSubmitted('${draft._id}', '${job.applicationType}')"
+          ${job.applicationUrl ? `<a href="${escapeHtmlAttr(job.applicationUrl)}" target="_blank" rel="noopener" class="px-4 py-2.5 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold">🔗 Buka Form/Web</a>` : ''}
+          <button type="button" onclick="markExternalSubmitted('${draft._id}', '${escapeHtmlAttr(job.applicationType)}')"
                   class="flex-1 py-2.5 rounded-full btn-brand-gradient text-xs font-bold">
             ✅ Saya Sudah Submit (${job.applicationType === 'COMPANY_WEB' ? 'Applied via Company Web' : 'Applied via Form'})
           </button>
@@ -385,8 +448,8 @@ document.getElementById('quickCaptureForm')?.addEventListener('submit', async (e
   try {
     const fd = new FormData(e.target);
     const res = await fetch('/api/v1/jobs/quick-capture', { method: 'POST', body: fd });
-    const data = await res.json();
-    if (!data.success) throw new Error(data.message);
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data.success) throw new Error(data.message || 'Gagal memproses poster loker.');
     window.location.reload();
   } catch (err) {
     alert(err.message);
@@ -402,77 +465,114 @@ async function acknowledgeLearning(draftId, isUnderstood) {
     q.push({ url: `/api/v1/drafts/${draftId}/learning-ack`, method: 'POST', body: payload });
     localStorage.setItem('jobber_offline_actions', JSON.stringify(q));
   } else {
-    await fetch(`/api/v1/drafts/${draftId}/learning-ack`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
+    try {
+      await fetch(`/api/v1/drafts/${draftId}/learning-ack`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+    } catch (e) {}
   }
   const sendBtn = document.getElementById('execSendEmailBtn');
   if (sendBtn) sendBtn.disabled = !isUnderstood;
 }
 
 async function saveInterviewSchedule(draftId) {
-  const res = await fetch(`/api/v1/drafts/${draftId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      status: 'Interview',
-      interviewSchedule: {
-        dateTime: document.getElementById('interviewDateTimeInput')?.value || null,
-        locationOrLink: document.getElementById('interviewLocationLinkInput')?.value || '',
-        prepNotes: document.getElementById('interviewPrepNotesInput')?.value || ''
-      }
-    })
-  });
-  const data = await res.json();
-  if (data.success) {
+  try {
+    const res = await fetch(`/api/v1/drafts/${draftId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        status: 'Interview',
+        interviewSchedule: {
+          dateTime: document.getElementById('interviewDateTimeInput')?.value || null,
+          locationOrLink: document.getElementById('interviewLocationLinkInput')?.value || '',
+          prepNotes: document.getElementById('interviewPrepNotesInput')?.value || ''
+        }
+      })
+    });
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data.success) throw new Error(data.message || 'Gagal menyimpan jadwal.');
     alert('Jadwal wawancara berhasil disimpan & tersinkron ke seluruh perangkat!');
     window.location.reload();
+  } catch (err) {
+    alert(err.message);
   }
 }
 
 async function saveRejectionEvaluation(draftId) {
-  const rejectionReason = document.getElementById(`rejReason-${draftId}`)?.value || '';
-  const res = await fetch(`/api/v1/drafts/${draftId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ rejectionReason })
-  });
-  const data = await res.json();
-  if (data.success) alert('Catatan evaluasi penolakan tersimpan untuk pembelajaran AI!');
+  try {
+    const rejectionReason = document.getElementById(`rejReason-${draftId}`)?.value || '';
+    const res = await fetch(`/api/v1/drafts/${draftId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rejectionReason })
+    });
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data.success) throw new Error(data.message || 'Gagal menyimpan catatan evaluasi.');
+    alert('Catatan evaluasi penolakan tersimpan untuk pembelajaran AI!');
+  } catch (err) {
+    alert(err.message);
+  }
 }
 
 async function submitEmailApplication(draftId) {
-  const res = await fetch(`/api/v1/drafts/${draftId}/send-email`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      emailSubject: document.getElementById('execEmailSubject')?.value,
-      coverLetterBody: document.getElementById('execCoverLetter')?.value
-    })
-  });
-  const data = await res.json();
-  alert(data.message);
-  if (data.success) window.location.reload();
+  const btn = document.getElementById('execSendEmailBtn');
+  const origLabel = btn ? btn.textContent : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Mengirim Email & Bundel PDF...';
+  }
+
+  try {
+    const res = await fetch(`/api/v1/drafts/${draftId}/send-email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        targetEmail: document.getElementById('execTargetEmail')?.value,
+        emailSubject: document.getElementById('execEmailSubject')?.value,
+        coverLetterBody: document.getElementById('execCoverLetter')?.value
+      })
+    });
+    const data = await parseJsonSafe(res);
+    alert(data.message || 'Proses selesai.');
+    if (res.ok && data.success) {
+      window.location.reload();
+      return;
+    }
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = origLabel;
+    }
+  }
 }
 
 async function markExternalSubmitted(draftId, channel) {
-  const res = await fetch(`/api/v1/drafts/${draftId}/mark-submitted`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ channel })
-  });
-  const data = await res.json();
-  if (data.success) window.location.reload();
+  try {
+    const res = await fetch(`/api/v1/drafts/${draftId}/mark-submitted`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel })
+    });
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data.success) throw new Error(data.message || 'Gagal memperbarui status.');
+    window.location.reload();
+  } catch (err) {
+    alert(err.message);
+  }
 }
 
 async function updateDraftStatus(draftId, status) {
-  await fetch(`/api/v1/drafts/${draftId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ status })
-  });
+  try {
+    await fetch(`/api/v1/drafts/${draftId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status })
+    });
+  } catch (e) {}
 }
 
 function useLiveGpsOrigin() {
@@ -494,120 +594,162 @@ function submitCustomPinOrigin() {
 }
 
 async function setCustomOrigin(lat, lng, label, mode) {
-  const res = await fetch('/api/v1/profile/origin', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ lat, lng, label, mode })
-  });
-  const data = await res.json();
-  if (data.success) window.location.reload();
+  try {
+    const res = await fetch('/api/v1/profile/origin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat, lng, label, mode })
+    });
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data.success) throw new Error(data.message || 'Gagal memperbarui titik asal.');
+    window.location.reload();
+  } catch (err) {
+    alert(err.message);
+  }
 }
 
 async function toggleEcoMode() {
-  const currentlyOn = document.getElementById('ecoModeStatusText')?.textContent === 'ON';
-  const res = await fetch('/api/v1/profile/eco-mode', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ isEcoMode: !currentlyOn })
-  });
-  const data = await res.json();
-  if (data.success) window.location.reload();
+  try {
+    const currentlyOn = document.getElementById('ecoModeStatusText')?.textContent === 'ON';
+    const res = await fetch('/api/v1/profile/eco-mode', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isEcoMode: !currentlyOn })
+    });
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data.success) throw new Error(data.message || 'Gagal mengubah Mode Hemat.');
+    window.location.reload();
+  } catch (err) {
+    alert(err.message);
+  }
 }
 
 document.getElementById('uploadDocForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const fd = new FormData(e.target);
-  const res = await fetch('/api/v1/documents/upload', { method: 'POST', body: fd });
-  const data = await res.json();
-  if (data.success) {
-    alert('Dokumen berhasil diunggah & diekstrak!');
-    window.location.reload();
-  } else {
-    alert(data.message);
+  try {
+    const fd = new FormData(e.target);
+    const res = await fetch('/api/v1/documents/upload', { method: 'POST', body: fd });
+    const data = await parseJsonSafe(res);
+    if (res.ok && data.success) {
+      alert('Dokumen berhasil diunggah & diekstrak!');
+      window.location.reload();
+    } else {
+      alert(data.message || 'Gagal mengunggah dokumen.');
+    }
+  } catch (err) {
+    alert(err.message);
   }
 });
 
 async function compilePreset(presetId) {
-  const res = await fetch(`/api/v1/presets/${presetId}/compile`, { method: 'POST' });
-  const data = await res.json();
-  alert(data.success ? 'Bundel PDF <= 2MB berhasil dikompilasi!' : data.message);
-  if (data.success) window.location.reload();
+  try {
+    const res = await fetch(`/api/v1/presets/${presetId}/compile`, { method: 'POST' });
+    const data = await parseJsonSafe(res);
+    alert(data.success ? 'Bundel PDF <= 2MB berhasil dikompilasi!' : (data.message || 'Gagal kompilasi PDF.'));
+    if (res.ok && data.success) window.location.reload();
+  } catch (err) {
+    alert(err.message);
+  }
 }
 
 document.getElementById('addPortalForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const fd = new FormData(e.target);
-  const res = await fetch('/api/v1/portals', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(Object.fromEntries(fd.entries()))
-  });
-  const data = await res.json();
-  if (data.success) window.location.reload();
+  try {
+    const fd = new FormData(e.target);
+    const res = await fetch('/api/v1/portals', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.fromEntries(fd.entries()))
+    });
+    const data = await parseJsonSafe(res);
+    if (res.ok && data.success) window.location.reload();
+    else alert(data.message || 'Gagal menambah portal.');
+  } catch (err) {
+    alert(err.message);
+  }
 });
 
 async function startInterviewSimulation() {
-  const companyName = document.getElementById('interviewCompanyInput').value;
-  const jobTitle = document.getElementById('interviewRoleInput').value;
+  const companyName = document.getElementById('interviewCompanyInput')?.value || '';
+  const jobTitle = document.getElementById('interviewRoleInput')?.value || '';
   const area = document.getElementById('interviewQuestionsArea');
+  if (!area) return;
   area.innerHTML = '<p class="text-xs text-indigo-600 font-semibold">⏳ Menyiapkan 5 pertanyaan HRD AI...</p>';
 
-  const res = await fetch('/api/v1/interview/start', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ companyName, jobTitle })
-  });
-  const data = await res.json();
-  if (!data.success) return;
+  try {
+    const res = await fetch('/api/v1/interview/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ companyName, jobTitle })
+    });
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data.success) throw new Error(data.message || 'Gagal memulai simulasi interview.');
 
-  const session = data.session;
-  area.innerHTML = session.questions.map((q, idx) => `
-    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-      <p class="text-xs font-extrabold text-slate-900">Pertanyaan ${q.questionNumber}: ${q.questionText}</p>
-      <textarea id="intAns-${idx}" rows="2" placeholder="Ketik atau gunakan voice-to-text keyboard HP..."
-                class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"></textarea>
-      <div class="flex items-center justify-between">
-        <button type="button" onclick="submitInterviewAnswer('${session._id}', ${idx})"
-                class="px-4 py-1.5 rounded-full btn-brand-gradient text-[11px] font-bold">
-          Nilai Jawaban AI
-        </button>
-        <span id="intScore-${idx}" class="text-xs font-extrabold text-indigo-700"></span>
+    const session = data.session;
+    area.innerHTML = session.questions.map((q, idx) => `
+      <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+        <p class="text-xs font-extrabold text-slate-900">Pertanyaan ${q.questionNumber}: ${escapeHtmlText(q.questionText)}</p>
+        <textarea id="intAns-${idx}" rows="2" placeholder="Ketik atau gunakan voice-to-text keyboard HP..."
+                  class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"></textarea>
+        <div class="flex items-center justify-between">
+          <button type="button" onclick="submitInterviewAnswer('${session._id}', ${idx})"
+                  class="px-4 py-1.5 rounded-full btn-brand-gradient text-[11px] font-bold">
+            Nilai Jawaban AI
+          </button>
+          <span id="intScore-${idx}" class="text-xs font-extrabold text-indigo-700"></span>
+        </div>
+        <p id="intFeedback-${idx}" class="text-[11px] text-slate-600"></p>
       </div>
-      <p id="intFeedback-${idx}" class="text-[11px] text-slate-600"></p>
-    </div>
-  `).join('');
+    `).join('');
+  } catch (err) {
+    area.innerHTML = `<p class="text-xs text-red-600 font-semibold">⚠️ ${escapeHtmlText(err.message)}</p>`;
+  }
 }
 
 async function submitInterviewAnswer(sessionId, idx) {
-  const userAnswer = document.getElementById(`intAns-${idx}`).value;
-  const res = await fetch(`/api/v1/interview/${sessionId}/answer`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ questionIndex: idx, userAnswer })
-  });
-  const data = await res.json();
-  if (data.success) {
+  const userAnswer = document.getElementById(`intAns-${idx}`)?.value || '';
+  try {
+    const res = await fetch(`/api/v1/interview/${sessionId}/answer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ questionIndex: idx, userAnswer })
+    });
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data.success) throw new Error(data.message || 'Gagal menilai jawaban.');
+
     const q = data.session.questions[idx];
     document.getElementById(`intScore-${idx}`).textContent = `Skor: ${q.score}/100`;
     document.getElementById(`intFeedback-${idx}`).textContent = `💡 ${q.aiFeedback}`;
+  } catch (err) {
+    alert(err.message);
   }
 }
 
 function copySmartBookmarklet() {
   const origin = window.location.origin;
   const code = `javascript:(function(){var s=document.createElement('script');s.src='${origin}/public/js/bookmarklet.js?v='+Date.now();s.dataset.jobberApi='${origin}';document.body.appendChild(s);})();`;
-  navigator.clipboard.writeText(code);
-  alert('Kode Smart Bookmarklet Jobber berhasil disalin! Buat bookmark baru di browser dan tempel pada kolom URL.');
+  navigator.clipboard.writeText(code)
+    .then(() => alert('Kode Smart Bookmarklet Jobber berhasil disalin! Buat bookmark baru di browser dan tempel pada kolom URL.'))
+    .catch(() => prompt('Salin kode Smart Bookmarklet di bawah ini:', code));
 }
 
 async function logoutOwner() {
-  const res = await fetch('/logout', { method: 'POST' });
-  const data = await res.json();
-  window.location.href = data.redirectTo || '/login';
+  try {
+    const res = await fetch('/logout', {
+      method: 'POST',
+      headers: { 'Accept': 'application/json' }
+    });
+    const data = await parseJsonSafe(res);
+    window.location.href = data.redirectTo || '/login';
+  } catch (e) {
+    window.location.href = '/login';
+  }
 }
 
 async function logoutAllDevices() {
   if (!confirm('Cabut seluruh sesi aktif di Web & Mobile App sekarang?')) return;
-  await fetch('/api/v1/auth/logout-all', { method: 'POST' });
+  try {
+    await fetch('/api/v1/auth/logout-all', { method: 'POST' });
+  } catch (e) {}
   window.location.href = '/login';
 }
