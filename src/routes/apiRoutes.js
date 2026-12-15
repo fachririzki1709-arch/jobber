@@ -54,6 +54,11 @@ const {
 } = require('../services/cronService');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
+
+function escapeRegex(str) {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 // Endpoint Health-Check ringan untuk mencegah Render Free Tier tidur (spin-down)
 router.get('/health', (req, res) => {
   return res.status(200).json({
@@ -170,7 +175,7 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
     const cvDoc = await DocumentAsset.findOne({ docType: 'CV' }).sort({ createdAt: -1 });
     const cvText = cvDoc ? cvDoc.extractedText : profile.experienceSummary;
 
-    // 1. Ekstrak poster/teks via Gemini Flash Vision OCR
+    // 1. Ekstrak poster/teks via Gemini Vision OCR
     const parsedJob = await parseJobPosterOrText({
       imageBuffer: req.file ? req.file.buffer : null,
       mimeType: req.file ? req.file.mimetype : null,
@@ -178,19 +183,19 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
       sourceUrl
     });
 
-    const safeCompanyName = parsedJob.companyName || 'Perusahaan Tanpa Nama';
-    const safeJobTitle = parsedJob.jobTitle || 'Staff Gudang / Logistik';
+    const safeCompanyName = (parsedJob.companyName || 'Perusahaan Tanpa Nama').trim();
+    const safeJobTitle = (parsedJob.jobTitle || 'Staff Gudang / Logistik').trim();
 
     // Cek apakah perusahaan masuk daftar Blacklist (FR-11)
     const existingBlacklist = await BlacklistCompany.findOne({
-      companyName: new RegExp(`^${safeCompanyName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+      companyName: new RegExp(`^${escapeRegex(safeCompanyName)}$`, 'i')
     });
 
     // Cek anti-duplikasi 30 hari terakhir (FR-06)
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const existingJob = await JobListing.findOne({
-      companyName: new RegExp(`^${safeCompanyName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
-      jobTitle: new RegExp(`^${safeJobTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
+      companyName: new RegExp(`^${escapeRegex(safeCompanyName)}$`, 'i'),
+      jobTitle: new RegExp(`^${escapeRegex(safeJobTitle)}$`, 'i'),
       createdAt: { $gte: thirtyDaysAgo }
     });
 
@@ -208,7 +213,6 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
       aiPack.scamFlags.push(`Perusahaan ada di Blacklist: ${existingBlacklist.reason}`);
     }
 
-    // Jika terdeteksi scam baru, simpan otomatis ke BlacklistCompany (FR-11)
     if (aiPack.isScamBlocked && !existingBlacklist) {
       await BlacklistCompany.create({
         companyName: safeCompanyName,
@@ -235,12 +239,10 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
       recommendedPresetName: aiPack.recommendedPresetName
     });
 
-    // Cari preset dokumen perusahaan yang paling cocok (FR-03)
     const preset = await DocumentBundlePreset.findOne({
-      presetName: new RegExp(aiPack.recommendedPresetName, 'i')
+      presetName: new RegExp(escapeRegex(aiPack.recommendedPresetName || ''), 'i')
     }) || await DocumentBundlePreset.findOne({});
 
-    // Status otomatis 'Draf' jika skor > 75 & aman; 'Baru' jika skor <= 75 (FR-07)
     const initialStatus = (!aiPack.isScamBlocked && aiPack.matchScore > 75) ? 'Draf' : 'Baru';
 
     const draft = await ApplicationDraft.create({
@@ -252,7 +254,6 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
       status: initialStatus
     });
 
-    // Simpan CompanyProfile & JobdeskLearning (FR-10)
     await CompanyProfile.findOneAndUpdate(
       { companyName: job.companyName },
       { companyName: job.companyName, summary: aiPack.companySummary },
@@ -267,7 +268,6 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
       isUnderstood: false
     });
 
-    // Hitung jarak & ongkos dinamis dari activeOrigin (FR-19)
     const expense = await computeAndSaveExpense({
       draftId: draft._id,
       activeOrigin: profile.activeOrigin,
@@ -275,12 +275,10 @@ router.post('/jobs/quick-capture', requireOwnerAuth, upload.single('posterImage'
       destinationLabel: `${job.companyName} (${job.region})`
     });
 
-    // Kirim WA Fonnte + Mobile Push Notif jika Match Score > 85 (FR-17)
     if (!job.isScamBlocked && job.matchScore > 85) {
       await sendHighMatchAlerts({ job, draftId: draft._id, distanceKm: expense.distanceKm });
     }
 
-    // Broadcast real-time ke Web & Mobile via Socket.io (FR-21)
     if (io) {
       io.to('owner_room').emit('sync:new_job_draft', {
         draftId: String(draft._id),
@@ -355,15 +353,21 @@ router.post('/drafts/:id/send-email', requireOwnerAuth, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Wajib mencentang "Saya Paham" pada 5 Jobdesk Learning Gate terlebih dahulu (FR-10).' });
     }
 
-    // Cek anti-dobel lamar 30 hari terakhir (FR-06)
+    // Perbaikan Bug Anti-Duplikasi 30 hari terakhir (FR-06): cek seluruh jobId perusahaan tersebut
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const sameCompanyJobs = await JobListing.find({
+      companyName: new RegExp(`^${escapeRegex(job.companyName.trim())}$`, 'i')
+    }).select('_id');
+    const sameCompanyJobIds = sameCompanyJobs.map(j => j._id);
+
     const duplicateSent = await ApplicationDraft.findOne({
       _id: { $ne: draft._id },
-      status: { $in: ['Queued_Email', 'Terkirim', 'Applied via Form', 'Applied via Company Web', 'Interview'] },
+      jobId: { $in: sameCompanyJobIds },
+      status: { $in: ['Queued_Email', 'Terkirim', 'Applied via Form', 'Applied via Company Web', 'Interview', 'Diterima'] },
       updatedAt: { $gte: thirtyDaysAgo }
-    }).populate('jobId');
+    });
 
-    if (duplicateSent && duplicateSent.jobId && duplicateSent.jobId.companyName.toLowerCase() === job.companyName.toLowerCase()) {
+    if (duplicateSent && !forceOverride) {
       return res.status(409).json({
         success: false,
         message: `Proteksi Anti-Duplikasi: Anda sudah melamar ke ${job.companyName} dalam 30 hari terakhir.`
@@ -371,11 +375,11 @@ router.post('/drafts/:id/send-email', requireOwnerAuth, async (req, res) => {
     }
 
     if (req.body.targetEmail !== undefined) {
-      job.targetEmail = req.body.targetEmail.trim();
+      job.targetEmail = String(req.body.targetEmail).trim();
       await job.save();
     }
-    if (!job.targetEmail) {
-      return res.status(400).json({ success: false, message: 'Alamat email HRD tujuan masih kosong. Isi email HRD terlebih dahulu.' });
+    if (!job.targetEmail || !job.targetEmail.includes('@')) {
+      return res.status(400).json({ success: false, message: 'Alamat email HRD tujuan masih kosong atau tidak valid. Isi email HRD terlebih dahulu.' });
     }
 
     if (req.body.emailSubject) draft.emailSubject = req.body.emailSubject;
@@ -399,11 +403,12 @@ router.post('/drafts/:id/send-email', requireOwnerAuth, async (req, res) => {
         });
       }
 
+      const quota = await getDailyEmailQuotaStats();
       return res.json({
         success: true,
-        message: `Email lamaran berhasil terkirim ke ${dispatchResult.recipientEmail} (${dispatchResult.attachmentCount} lampiran PDF). Cek folder Terkirim Gmail Anda.`,
+        message: `Email lamaran berhasil terkirim ke ${dispatchResult.recipientEmail} (${dispatchResult.attachmentCount} lampiran PDF).`,
         draft: dispatchResult.draft,
-        quota: getDailyEmailQuotaStats()
+        quota
       });
     }
 
@@ -418,11 +423,12 @@ router.post('/drafts/:id/send-email', requireOwnerAuth, async (req, res) => {
       });
     }
 
+    const quota = await getDailyEmailQuotaStats();
     return res.json({
       success: true,
       message: 'Lamaran masuk antrean Anti-Banned Mailer (jeda acak 2-5 menit, maks 20/hari).',
       draft,
-      quota: getDailyEmailQuotaStats()
+      quota
     });
   } catch (err) {
     console.error('[Send Email Error]:', err.message);
@@ -468,7 +474,7 @@ router.post('/drafts/:id/mark-submitted', requireOwnerAuth, async (req, res) => 
     );
 
     const io = req.app.get('io');
-    if (io) {
+    if (io && draft) {
       io.to('owner_room').emit('sync:draft_updated', {
         draftId: String(draft._id),
         status: channel
@@ -503,7 +509,7 @@ router.patch('/drafts/:id', requireOwnerAuth, async (req, res) => {
     }
 
     const io = req.app.get('io');
-    if (io) {
+    if (io && draft) {
       io.to('owner_room').emit('sync:draft_updated', { draftId: String(draft._id), status: draft.status });
     }
 
@@ -527,14 +533,11 @@ router.post('/documents/upload', requireOwnerAuth, upload.single('pdfFile'), asy
       title: req.body.title || req.file.originalname
     });
 
-    // Otomatis kompilasi ulang seluruh preset perusahaan agar tetap sinkron (FR-03)
     const presets = await DocumentBundlePreset.find({});
     for (const p of presets) {
       try {
         await compilePresetBundle(p._id);
-      } catch (e) {
-        // Lewati jika dokumen belum lengkap
-      }
+      } catch (e) {}
     }
 
     return res.json({ success: true, asset });
@@ -546,11 +549,12 @@ router.post('/documents/upload', requireOwnerAuth, upload.single('pdfFile'), asy
 router.post('/presets', requireOwnerAuth, async (req, res) => {
   try {
     const { presetName, targetCompanyKeyword, description, mergeOrder } = req.body;
+    const orderList = Array.isArray(mergeOrder) ? mergeOrder : ['CV', 'KTP', 'IJAZAH', 'PAKLARING'];
     const preset = await DocumentBundlePreset.create({
       presetName,
       targetCompanyKeyword: targetCompanyKeyword || presetName.toLowerCase(),
-      description: description || mergeOrder.join(' -> '),
-      mergeOrder: Array.isArray(mergeOrder) ? mergeOrder : ['CV', 'KTP', 'IJAZAH', 'PAKLARING']
+      description: description || orderList.join(' -> '),
+      mergeOrder: orderList
     });
 
     try {
@@ -611,7 +615,6 @@ router.post('/autofill/map', requireOwnerAuth, async (req, res) => {
     const cleanDomain = (domain || 'unknown.co.id').toLowerCase().replace(/^www\./, '');
     const mappings = await mapWebFormFields({ fields: fields || [], profile, cvText });
 
-    // Simpan ke cache WebAutofillSession untuk menghemat kuota Gemini (FR-20 & FR-22)
     await WebAutofillSession.findOneAndUpdate(
       { domain: cleanDomain },
       {
@@ -627,7 +630,6 @@ router.post('/autofill/map', requireOwnerAuth, async (req, res) => {
       { upsert: true }
     );
 
-    // Cari preset paling relevan dengan domain perusahaan
     const allPresets = await DocumentBundlePreset.find({});
     const matchedPreset = allPresets.find(p =>
       p.targetCompanyKeyword && cleanDomain.includes(p.targetCompanyKeyword.toLowerCase())
@@ -656,7 +658,13 @@ router.post('/autofill/map', requireOwnerAuth, async (req, res) => {
 router.post('/profile/origin', requireOwnerAuth, async (req, res) => {
   try {
     const { mode, lat, lng, label, saveAsHome } = req.body;
-    const profile = await CandidateProfile.findOne({});
+    let profile = await CandidateProfile.findOne({});
+    if (!profile) {
+      profile = new CandidateProfile({
+        fullName: 'Fachri Rizki Fadillah',
+        email: process.env.OWNER_EMAIL || 'fachririzki1709@gmail.com'
+      });
+    }
 
     const nextOrigin = {
       mode: mode || 'live_gps',
@@ -672,7 +680,6 @@ router.post('/profile/origin', requireOwnerAuth, async (req, res) => {
     }
     await profile.save();
 
-    // Hitung ulang jarak & ongkos seluruh draf aktif dari lokasi pengguna baru (FR-19)
     const activeDrafts = await ApplicationDraft.find({}).populate('jobId');
     for (const d of activeDrafts) {
       if (d.jobId && d.jobId.destinationCoordinates?.lat) {
@@ -699,7 +706,11 @@ router.post('/profile/origin', requireOwnerAuth, async (req, res) => {
 router.post('/profile/eco-mode', requireOwnerAuth, async (req, res) => {
   try {
     const isEcoMode = Boolean(req.body.isEcoMode);
-    await CandidateProfile.updateOne({}, { $set: { isEcoMode } });
+    await CandidateProfile.findOneAndUpdate(
+      {},
+      { $set: { isEcoMode } },
+      { upsert: true }
+    );
 
     const io = req.app.get('io');
     if (io) {
@@ -715,11 +726,17 @@ router.post('/profile/eco-mode', requireOwnerAuth, async (req, res) => {
 // FR-14: Tambah Portal Dinamis
 router.post('/portals', requireOwnerAuth, async (req, res) => {
   try {
+    let url = String(req.body.url || '').trim();
+    if (url && !/^https?:\/\//i.test(url)) {
+      url = `https://${url}`;
+    }
+    const isPaid = req.body.isPaid === true || req.body.isPaid === 'true' || req.body.isPaid === 'on';
+
     const portal = await JobPortal.create({
       name: req.body.name,
-      url: req.body.url,
+      url,
       regionTag: req.body.regionTag || 'Semua',
-      isPaid: Boolean(req.body.isPaid),
+      isPaid,
       isBuiltIn: false
     });
     return res.json({ success: true, portal });
@@ -809,6 +826,8 @@ router.post('/interview/:sessionId/answer', requireOwnerAuth, async (req, res) =
     if (!session) return res.status(404).json({ success: false, message: 'Sesi interview tidak ditemukan.' });
 
     const q = session.questions[questionIndex];
+    if (!q) return res.status(400).json({ success: false, message: 'Nomor pertanyaan tidak valid.' });
+
     const evalResult = await evaluateInterviewAnswer({
       companyName: session.companyName,
       jobTitle: session.jobTitle,
@@ -842,6 +861,7 @@ router.get('/sync/state', requireOwnerAuth, async (req, res) => {
     const presets = await DocumentBundlePreset.find({});
     const portals = await JobPortal.find({});
     const robotSuggestions = buildProactiveRobotSuggestions({ drafts, expenses });
+    const quota = await getDailyEmailQuotaStats();
 
     return res.json({
       success: true,
@@ -853,7 +873,7 @@ router.get('/sync/state', requireOwnerAuth, async (req, res) => {
       presets,
       portals,
       robotSuggestions,
-      quota: getDailyEmailQuotaStats()
+      quota
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
