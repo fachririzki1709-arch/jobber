@@ -23,7 +23,7 @@ function wantsJsonResponse(req) {
   return req.xhr || req.is('application/json') || (accept.includes('application/json') && !accept.includes('text/html'));
 }
 
-// GET /login — Halaman Glassmorphism Login (FR-24 & Video 1)
+// GET /login — Halaman Glassmorphism Login (FR-24)
 router.get('/login', (req, res) => {
   if (req.session && req.session.ownerAuthenticated) {
     return res.redirect('/dashboard');
@@ -66,7 +66,6 @@ router.post('/login', loginRateLimiter, async (req, res) => {
       return sendError(401, 'Akses ditolak. Email tidak terdaftar sebagai pemilik sah.');
     }
 
-    // Cek apakah akun sedang terkunci sementara akibat 5x gagal
     if (owner.lockUntil && owner.lockUntil > new Date()) {
       const remainingMin = Math.ceil((owner.lockUntil - new Date()) / 60000);
       return sendError(429, `Akun terkunci sementara karena 5x gagal login. Coba lagi dalam ${remainingMin} menit.`);
@@ -87,7 +86,6 @@ router.post('/login', loginRateLimiter, async (req, res) => {
       return sendError(401, errMsg);
     }
 
-    // Reset lockout & simpan sesi
     owner.failedAttempts = 0;
     owner.lockUntil = null;
     owner.lastLoginAt = new Date();
@@ -96,7 +94,7 @@ router.post('/login', loginRateLimiter, async (req, res) => {
     req.session.ownerAuthenticated = true;
     req.session.ownerEmail = owner.email;
     if (rememberMe) {
-      req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000; // Remember Me 30 Hari
+      req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000;
     }
 
     return req.session.save(() => {
@@ -117,7 +115,7 @@ router.post('/login', loginRateLimiter, async (req, res) => {
 // POST /logout — Keluar dari sesi aktif
 router.post('/logout', (req, res) => {
   req.session.destroy(() => {
-    res.clearCookie('jobber.sid');
+    res.clearCookie('jobber.sid', { path: '/' });
     if (wantsJsonResponse(req)) {
       return res.json({ success: true, redirectTo: '/login' });
     }
@@ -128,10 +126,20 @@ router.post('/logout', (req, res) => {
 // Root redirect
 router.get('/', requireOwnerAuth, (req, res) => res.redirect('/dashboard'));
 
-// GET /dashboard — Ruang Kerja Utama Adaptif (Desktop Bento V63, Web Mobile & Mobile App PWA)
+// GET /dashboard — Ruang Kerja Utama Adaptif (Desktop Bento, Web Mobile & PWA)
 router.get(['/dashboard', '/jobs', '/documents', '/interview', '/history', '/portals'], requireOwnerAuth, async (req, res) => {
   try {
-    const profile = await CandidateProfile.findOne({});
+    const cleanOrigin = (process.env.OWNER_ORIGIN || 'Cipanas, Cianjur').replace(/^["']|["']$/g, '');
+    const profileDoc = await CandidateProfile.findOne({});
+    const profile = profileDoc || {
+      fullName: 'Fachri Rizki Fadillah',
+      email: process.env.OWNER_EMAIL || 'fachririzki1709@gmail.com',
+      phone: process.env.MY_WA_NUMBER || '6281234567890',
+      address: cleanOrigin,
+      activeOrigin: { mode: 'saved_home', lat: -6.7335, lng: 107.0414, label: cleanOrigin },
+      isEcoMode: false
+    };
+
     const drafts = await ApplicationDraft.find({})
       .populate('jobId')
       .populate('presetId')
@@ -144,10 +152,10 @@ router.get(['/dashboard', '/jobs', '/documents', '/interview', '/history', '/por
     const blacklist = await BlacklistCompany.find({}).sort({ createdAt: -1 });
     const interviews = await InterviewSession.find({}).sort({ createdAt: -1 });
 
-    const quota = getDailyEmailQuotaStats();
+    const quota = await getDailyEmailQuotaStats();
     const robotSuggestions = buildProactiveRobotSuggestions({ drafts, expenses });
 
-    // Hitung metrik Bento Grid (Gambar 3 & Video 2)
+    // Hitung metrik asli tanpa angka palsu
     const totalApplications = drafts.filter(d =>
       ['Queued_Email', 'Terkirim', 'Applied via Form', 'Applied via Company Web', 'Interview', 'Diterima', 'Ditolak'].includes(d.status)
     ).length;
@@ -156,9 +164,10 @@ router.get(['/dashboard', '/jobs', '/documents', '/interview', '/history', '/por
     const validScores = drafts.map(d => d.jobId?.matchScore || 0).filter(s => s > 0);
     const avgMatchRate = validScores.length > 0
       ? Math.round(validScores.reduce((a, b) => a + b, 0) / validScores.length)
-      : 92;
+      : 0;
 
     const activeTab = req.path.replace('/', '') || 'dashboard';
+    const rawBaseUrl = process.env.APP_BASE_URL || `${req.protocol}://${req.get('host')}`;
 
     return res.render('dashboard', {
       activeTab,
@@ -174,14 +183,15 @@ router.get(['/dashboard', '/jobs', '/documents', '/interview', '/history', '/por
       quota,
       robotSuggestions,
       metrics: {
-        totalApplications: totalApplications || 24,
-        screeningPassed: screeningPassed || 8,
-        interviewOrFollowUpCount: interviewOrFollowUpCount || 3,
+        totalApplications,
+        screeningPassed,
+        interviewOrFollowUpCount,
         avgMatchRate
       },
-      appBaseUrl: process.env.APP_BASE_URL || `${req.protocol}://${req.get('host')}`
+      appBaseUrl: rawBaseUrl.replace(/\/+$/, '')
     });
   } catch (err) {
+    console.error('[Dashboard Render Error]:', err);
     return res.status(500).send(`Terjadi kesalahan memuat dashboard: ${err.message}`);
   }
 });
